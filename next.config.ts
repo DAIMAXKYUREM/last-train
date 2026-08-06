@@ -1,7 +1,13 @@
-import type { NextConfig } from "next";
+import type { NextConfig } from 'next'
+import path from 'node:path'
 
 const nextConfig: NextConfig = {
-  /* config options here */
-};
+  // Pin the workspace root. There is a stray package-lock.json further up the
+  // filesystem, and without this Turbopack walks up to it and warns on every
+  // build.
+  turbopack: {
+    root: path.resolve(__dirname),
+  },
+}
 
-export default nextConfig;
+export default nextConfig

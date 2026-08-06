@@ -1,0 +1,171 @@
+'use client'
+
+import { Suspense, useMemo, useRef, useState } from 'react'
+import { Canvas, useFrame } from '@react-three/fiber'
+import { Preload } from '@react-three/drei'
+import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing'
+import * as THREE from 'three'
+import { PALETTE } from '@/lib/toon'
+import { HOME_VIEW, posterView, CAR } from '@/lib/layout'
+import { ALL_SECTIONS } from '@/lib/content'
+import { motion } from '@/lib/motion'
+import type { DeviceTier } from '@/lib/useDeviceTier'
+
+import { CarSway } from './three/CarSway'
+import { TrainCar } from './three/TrainCar'
+import { Fittings } from './three/Fittings'
+import { NightCity } from './three/NightCity'
+import { AdRack } from './three/AdRack'
+import { Props } from './three/Props'
+import { Avatar } from './three/Avatar'
+import { CameraRig } from './three/CameraRig'
+import { Station } from './three/Station'
+import { MotionController } from './three/MotionController'
+
+/** `far` has to clear the backdrop plane 300 m out, not just the carriage. */
+const CAMERA = { position: HOME_VIEW.position, fov: 50, near: 0.1, far: 900 }
+
+const LAMP_BASE = new THREE.Color('#fff2d6')
+
+function Lights() {
+  const lamps = useRef<(THREE.PointLight | null)[]>([])
+  const scratch = useMemo(() => new THREE.Color(), [])
+
+  useFrame(() => {
+    // Each station pushes the interior toward that section's accent, so the
+    // carriage itself changes mood rather than only the panel over it. Halfway
+    // is about the limit — past that the cel bands stop reading as light.
+    scratch.copy(LAMP_BASE).lerp(motion.tint, 0.5)
+    for (const lamp of lamps.current) lamp?.color.copy(scratch)
+  })
+
+  return (
+    <>
+      {/* Kept low: with too much ambient the toon ramp flattens to one band
+          and the whole cel-shaded look disappears. */}
+      <ambientLight intensity={0.36} color="#8fa4c4" />
+
+      {/* Key light down the car — this is what produces the visible bands. */}
+      <directionalLight position={[2.5, 5, 3]} intensity={1.25} color="#e8f0ff" />
+
+      {/* Bounce from the far side so the shadow band does not go dead flat. */}
+      <directionalLight position={[-3, 2, -4]} intensity={0.35} color="#5f7bb0" />
+
+      {/* Warm spill from the fluorescent strips, one per third of the carriage.
+          Kept dim: the avatar's MToon materials are far more light-sensitive
+          than the car's toon materials, and brighter washes it to flat white. */}
+      {[0.5, -5, -10].map((z, i) => (
+        <pointLight
+          key={z}
+          ref={(el) => {
+            lamps.current[i] = el
+          }}
+          position={[0, CAR.ceiling - 0.3, z]}
+          intensity={i === 0 ? 1.3 : 1}
+          distance={7}
+        />
+      ))}
+    </>
+  )
+}
+
+/**
+ * Signals once the renderer has actually put frames on screen.
+ *
+ * Waits three frames rather than one: `useFrame` callbacks run before the
+ * draw, and the first couple of frames are where shader compilation stalls.
+ * Dismissing the loader on frame one uncovers a blank canvas.
+ */
+function FirstFrame({ onReady }: { onReady: () => void }) {
+  const count = useRef(0)
+  useFrame(() => {
+    if (count.current > 3) return
+    count.current += 1
+    if (count.current === 3) onReady()
+  })
+  return null
+}
+
+export function Scene({
+  tier,
+  activeId,
+  onSelect,
+  onReady,
+}: {
+  tier: DeviceTier
+  activeId: string | null
+  onSelect: (id: string) => void
+  onReady: () => void
+}) {
+  const index = useMemo(
+    () => (activeId ? ALL_SECTIONS.findIndex((s) => s.id === activeId) : -1),
+    [activeId],
+  )
+
+  const view = useMemo(() => (index < 0 ? null : posterView(index)), [index])
+
+  // Held at the last station rather than cleared, so the platform boards still
+  // read correctly while the train is pulling out of it.
+  const [lastIndex, setLastIndex] = useState(0)
+  if (index >= 0 && index !== lastIndex) setLastIndex(index)
+
+  const lite = tier === 'lite'
+
+  return (
+    <Canvas
+      dpr={lite ? [1, 1.25] : [1, 1.75]}
+      gl={{
+        antialias: !lite,
+        powerPreference: 'high-performance',
+        toneMapping: THREE.ACESFilmicToneMapping,
+      }}
+      camera={CAMERA}
+      onPointerMissed={() => onSelect('')}
+    >
+      {/* Fog tinted to the night sky pulls the far end of the car into haze,
+          which is most of what sells the length of it. */}
+      <fog attach="fog" args={[PALETTE.sky, 7, 26]} />
+      <color attach="background" args={[PALETTE.sky]} />
+
+      <Lights />
+
+      {/* Registered first so the frame's motion values are settled before the
+          city, the sway and the lights read them. */}
+      <MotionController activeId={activeId} />
+
+      <Suspense fallback={null}>
+        {/* Outside the sway: the world holds still, the car moves. */}
+        <NightCity />
+
+        {/* Also outside the sway — a platform is infrastructure; it does not
+            rock along with the carriage parked next to it. */}
+        <Station sectionIndex={lastIndex} />
+
+        <CarSway>
+          <TrainCar />
+          <Fittings />
+          <AdRack activeId={activeId} onSelect={onSelect} />
+          <Props />
+          <Avatar />
+        </CarSway>
+
+        <Preload all />
+      </Suspense>
+
+      <CameraRig view={view} />
+      <FirstFrame onReady={onReady} />
+
+      {!lite && (
+        <EffectComposer enableNormalPass={false}>
+          <Bloom
+            intensity={0.42}
+            luminanceThreshold={0.65}
+            luminanceSmoothing={0.25}
+            mipmapBlur
+          />
+          <Vignette eskil={false} offset={0.22} darkness={0.72} />
+        </EffectComposer>
+      )}
+    </Canvas>
+  )
+}
