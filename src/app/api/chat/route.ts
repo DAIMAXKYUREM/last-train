@@ -21,7 +21,16 @@ import {
  * environment variables for production.
  */
 
-const MODEL = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash-lite'
+/**
+ * Flash-Lite: fastest and cheapest of the current family, which is what a
+ * public endpoint on a free tier wants. Override with GEMINI_MODEL to try
+ * gemini-3.6-flash if replies feel thin.
+ *
+ * Model ids do expire — 2.5-flash-lite was retired for new keys and returns a
+ * 404 with a note to upgrade. If the agent starts 502ing out of nowhere, check
+ * the server log for that message before assuming the key is wrong.
+ */
+const MODEL = process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite'
 const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`
 
 /**
