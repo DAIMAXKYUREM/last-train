@@ -34,18 +34,22 @@ export function TicketWallet({ section, onClose }: { section: Section; onClose: 
         CLOSE ✕
       </button>
 
-      <div className="relative mx-auto w-full max-w-6xl px-6 py-12 md:px-12">
+      <div className="relative mx-auto w-full max-w-6xl px-6 py-10 md:px-12 md:py-14">
         <header className="md:flex md:items-end md:justify-between md:gap-8">
           <div>
-            <p className="font-mono text-[11px] tracking-[0.34em] text-white/35">きっぷ入れ</p>
-            <h2 className="mt-1.5 text-4xl font-black tracking-tight md:text-5xl">TICKET WALLET</h2>
+            <p className="font-mono text-[10px] tracking-[0.3em] text-white/35 md:text-[11px] md:tracking-[0.34em]">
+              きっぷ入れ
+            </p>
+            <h2 className="mt-1 text-[27px] font-black leading-[1.05] tracking-tight md:mt-1.5 md:text-5xl">
+              TICKET WALLET
+            </h2>
           </div>
-          <p className="mt-3 font-[family-name:var(--font-hand)] text-[21px] text-[#e0a44a] md:mt-0">
+          <p className="mt-2.5 font-[family-name:var(--font-hand)] text-[18px] text-[#e0a44a] md:mt-0 md:text-[21px]">
             two journeys, both peer-reviewed
           </p>
         </header>
 
-        <div className="mt-12 grid gap-6 md:mt-16 md:grid-cols-2 md:gap-7">
+        <div className="mt-8 grid gap-5 md:mt-16 md:grid-cols-2 md:gap-7">
           {section.entries.map((entry, i) => {
             // "Authors · Venue · Date" — split back out into ticket fields.
             const parts = (entry.meta ?? '').split('·').map((s) => s.trim())

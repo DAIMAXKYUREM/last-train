@@ -33,13 +33,17 @@ export function CommuterPass({ section, onClose }: { section: Section; onClose: 
         CLOSE ✕
       </button>
 
-      <div className="relative mx-auto w-full max-w-6xl px-6 py-12 md:px-12">
+      <div className="relative mx-auto w-full max-w-6xl px-6 py-10 md:px-12 md:py-14">
         <header>
-          <p className="font-mono text-[11px] tracking-[0.34em] text-white/35">定期券</p>
-          <h2 className="mt-1.5 text-4xl font-black tracking-tight md:text-5xl">COMMUTER PASS</h2>
+          <p className="font-mono text-[10px] tracking-[0.3em] text-white/35 md:text-[11px] md:tracking-[0.34em]">
+            定期券
+          </p>
+          <h2 className="mt-1 text-[27px] font-black leading-[1.05] tracking-tight md:mt-1.5 md:text-5xl">
+            COMMUTER PASS
+          </h2>
         </header>
 
-        <div className="mt-10 grid items-start gap-10 md:mt-14 md:grid-cols-[22rem_1fr] md:gap-14">
+        <div className="mt-7 grid items-start gap-7 md:mt-14 md:grid-cols-[22rem_1fr] md:gap-14">
           {/* The pass itself */}
           <div
             className="overflow-hidden rounded-xl bg-[#f2efe6] text-[#1b1f26] shadow-[0_24px_60px_rgba(0,0,0,0.5)]"

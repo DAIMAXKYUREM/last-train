@@ -45,18 +45,22 @@ export function StampRally({ section, onClose }: { section: Section; onClose: ()
         CLOSE ✕
       </button>
 
-      <div className="relative mx-auto w-full max-w-6xl px-6 py-12 md:px-12">
+      <div className="relative mx-auto w-full max-w-6xl px-6 py-10 md:px-12 md:py-14">
         <header className="md:flex md:items-end md:justify-between md:gap-8">
           <div>
-            <p className="font-mono text-[11px] tracking-[0.34em] text-[#9a8f72]">スタンプラリー</p>
-            <h2 className="mt-1.5 text-4xl font-black tracking-tight md:text-5xl">STAMP RALLY</h2>
+            <p className="font-mono text-[10px] tracking-[0.3em] text-[#9a8f72] md:text-[11px] md:tracking-[0.34em]">
+              スタンプラリー
+            </p>
+            <h2 className="mt-1 text-[27px] font-black leading-[1.05] tracking-tight md:mt-1.5 md:text-5xl">
+              STAMP RALLY
+            </h2>
           </div>
-          <p className="mt-3 font-[family-name:var(--font-hand)] text-[21px] text-[#c8433a] md:mt-0">
+          <p className="mt-2.5 font-[family-name:var(--font-hand)] text-[18px] text-[#c8433a] md:mt-0 md:text-[21px]">
             {section.entries.length} collected, still going
           </p>
         </header>
 
-        <div className="mt-12 grid grid-cols-2 gap-x-5 gap-y-10 sm:grid-cols-3 md:mt-16 lg:grid-cols-6">
+        <div className="mt-8 grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:mt-16 md:gap-y-10 lg:grid-cols-6">
           {section.entries.map((entry, i) => {
             const ink = INKS[i % INKS.length]
 

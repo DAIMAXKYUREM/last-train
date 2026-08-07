@@ -38,10 +38,12 @@ export function SplitFlap({ section, onClose }: { section: Section; onClose: () 
         CLOSE ✕
       </button>
 
-      <div className="relative mx-auto max-w-5xl px-6 py-14 md:px-10 md:py-20">
-        <header className="border-b border-[#f2b544]/25 pb-5">
-          <p className="font-mono text-[11px] tracking-[0.34em] text-[#f2b544]/55">技術案内板</p>
-          <h2 className="mt-2 font-mono text-3xl font-bold tracking-tight md:text-4xl">
+      <div className="relative mx-auto max-w-5xl px-6 py-10 md:px-10 md:py-16">
+        <header className="border-b border-[#f2b544]/25 pb-4 md:pb-5">
+          <p className="font-mono text-[10px] tracking-[0.3em] text-[#f2b544]/55 md:text-[11px] md:tracking-[0.34em]">
+            技術案内板
+          </p>
+          <h2 className="mt-1.5 font-mono text-[25px] font-bold leading-[1.05] tracking-tight md:mt-2 md:text-4xl">
             SKILLS BOARD
           </h2>
         </header>
@@ -54,7 +56,7 @@ export function SplitFlap({ section, onClose }: { section: Section; onClose: () 
           <span>STACK</span>
         </div>
 
-        <div className="mt-6 space-y-7">
+        <div className="mt-5 space-y-5 md:mt-6 md:space-y-7">
           {rows.map((r, row) => (
             <div
               key={r.title}

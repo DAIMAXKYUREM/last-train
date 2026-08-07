@@ -48,9 +48,11 @@ export function ProjectsLCD({ section, onClose }: { section: Section; onClose: (
       </button>
 
       <div className="mx-auto w-full max-w-5xl">
-        <header className="mb-6">
-          <p className="font-mono text-[11px] tracking-[0.34em] text-white/30">車内案内表示器</p>
-          <h2 className="mt-1.5 text-3xl font-black tracking-tight text-white md:text-4xl">
+        <header className="mb-4 md:mb-6">
+          <p className="font-mono text-[10px] tracking-[0.3em] text-white/30 md:text-[11px] md:tracking-[0.34em]">
+            車内案内表示器
+          </p>
+          <h2 className="mt-1 text-[25px] font-black leading-[1.05] tracking-tight text-white md:mt-1.5 md:text-4xl">
             NOW SHOWING
           </h2>
         </header>
@@ -99,7 +101,7 @@ export function ProjectsLCD({ section, onClose }: { section: Section; onClose: (
             </div>
 
             {/* Right screen: the advert */}
-            <div key={index} className="stop-arrive relative min-h-[22rem] p-6 md:p-9">
+            <div key={index} className="stop-arrive relative min-h-[18rem] p-5 md:min-h-[22rem] md:p-9">
               <div
                 aria-hidden
                 className="absolute inset-y-0 left-0 w-[3px]"
