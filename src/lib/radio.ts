@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 
 /**
  * The carriage TV, backed by a Spotify embed.
@@ -45,12 +45,27 @@ export function embedUrl(): string | null {
 export type Radio = ReturnType<typeof useRadio>
 
 export function useRadio() {
-  const [open, setOpen] = useState(false)
+  const [open, setOpenState] = useState(false)
+  /**
+   * Latches true on the first open and never clears.
+   *
+   * The iframe is mounted from that point on and stays mounted — closing the
+   * panel only hides it. Unmounting, or hiding it with `display: none`, stops
+   * playback, and music should keep running while you walk around the carriage
+   * unless you actually stop it.
+   */
+  const [started, setStarted] = useState(false)
   const url = embedUrl()
+
+  const setOpen = useCallback((v: boolean) => {
+    setOpenState(v)
+    if (v) setStarted(true)
+  }, [])
 
   return {
     open,
     setOpen,
+    started,
     url,
     /** Label for the 3D screen — null shows the test pattern. */
     label: url ? SPOTIFY.label : null,

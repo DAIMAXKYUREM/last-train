@@ -54,7 +54,9 @@ export default function Page() {
           tv={{
             title: radio.label,
             subtitle: radio.hasEmbed ? 'SPOTIFY' : '',
-            playing: radio.open,
+            // `started`, not `open` — the set stays lit while the panel is
+            // hidden, because the music is still running.
+            playing: radio.started,
             onOpen: () => radio.setOpen(true),
           }}
         />

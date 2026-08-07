@@ -3,6 +3,7 @@
 import { Outlines } from '@react-three/drei'
 import { PALETTE, toonMat, glowMat } from '@/lib/toon'
 import {
+  AVATAR_SEATS,
   CAR,
   CAR_LENGTH,
   WINDOW_WIDTH,
@@ -153,19 +154,27 @@ function Bench({ side }: { side: -1 | 1 }) {
       />
 
       {/* Dividers every three seats, as in a real car. Generated from the car
-          length so they keep pace if the carriage is resized. */}
+          length so they keep pace if the carriage is resized — and filtered
+          against the occupied seats, because the armrest at z = -0.2 was
+          landing inside the avatar's lap. Invisible in the round, obvious the
+          moment you orbit close. */}
       {Array.from(
         { length: Math.floor((CAR_LENGTH - 2.8) / 2.6) + 1 },
         (_, i) => CAR.zStart + 1.4 + i * 2.6,
-      ).map((z, i) => (
-        <Box
-          key={`div-${i}`}
-          pos={[midX, CAR.seatTop + 0.12, z]}
-          size={[depth * 0.8, 0.24, 0.05]}
-          color={PALETTE.seatEdge}
-          outline
-        />
-      ))}
+      )
+        .filter(
+          (z) =>
+            side !== -1 || AVATAR_SEATS.every((seat) => Math.abs(seat.position[2] - z) > 0.5),
+        )
+        .map((z, i) => (
+          <Box
+            key={`div-${i}`}
+            pos={[midX, CAR.seatTop + 0.12, z]}
+            size={[depth * 0.8, 0.24, 0.05]}
+            color={PALETTE.seatEdge}
+            outline
+          />
+        ))}
     </group>
   )
 }
