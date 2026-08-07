@@ -30,7 +30,7 @@ export function SplitFlap({ section, onClose }: { section: Section; onClose: () 
   )
 
   return (
-    <div className="relative min-h-full w-full overflow-y-auto bg-[#0b0b0d] text-[#f2b544]">
+    <div className="relative h-full w-full overflow-y-auto bg-[#0b0b0d] text-[#f2b544]">
       <button
         onClick={onClose}
         className="absolute right-6 top-6 z-20 font-mono text-[11px] tracking-[0.2em] text-white/40 transition hover:text-white md:right-10 md:top-9"

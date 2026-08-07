@@ -205,9 +205,12 @@ export function Scene({
           <AdRack activeId={activeId} onSelect={onSelect} />
           <Props />
           <CarTV {...tv} />
-          <Avatar />
+
+          {/* One passenger, in the seat the default camera is composed around.
+              `public/avatar.vrm` is still there if the second figure comes
+              back — add <Avatar seat={1} /> and it returns. */}
           <Avatar
-            seat={1}
+            seat={0}
             url={agent.url}
             focus={agent.focus}
             placeholder={false}

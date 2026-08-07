@@ -16,7 +16,7 @@ import type { Section } from '@/lib/content'
  */
 export function TicketWallet({ section, onClose }: { section: Section; onClose: () => void }) {
   return (
-    <div className="relative grid min-h-full w-full content-center overflow-y-auto bg-[#1a1712] text-[#efe7d4]">
+    <div className="relative flex h-full w-full flex-col justify-start overflow-y-auto bg-[#1a1712] text-[#efe7d4] md:[justify-content:safe_center]">
       {/* Desk surface */}
       <div
         aria-hidden

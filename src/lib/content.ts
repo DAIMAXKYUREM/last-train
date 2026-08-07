@@ -319,13 +319,7 @@ export const CREDITS: Entry[] = [
     // is in use.
     title: 'The passenger opposite',
     meta: 'AvatarSample_C · VRM sample avatar',
-    body: 'The agent you can talk to. Supplied under terms permitting redistribution and modification, with credit.',
-  },
-  {
-    title: 'Character',
-    meta: 'Made in VRoid Studio',
-    body: 'Rendered with @pixiv/three-vrm. The seated pose and idle are procedural; the hair moves on VRM spring bones.',
-    href: 'https://vroid.com/en/studio',
+    body: 'The one you can talk to. Supplied under terms permitting redistribution and modification, with credit. Rendered with @pixiv/three-vrm — the seated pose, idle and head-turn are procedural, and the hair moves on VRM spring bones.',
   },
   {
     title: 'Built with',

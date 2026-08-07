@@ -26,7 +26,7 @@ export function StampRally({ section, onClose }: { section: Section; onClose: ()
   const empties = Math.max(0, 6 - section.entries.length)
 
   return (
-    <div className="relative grid min-h-full w-full content-center overflow-y-auto bg-[#efe7d4] text-[#2a2419]">
+    <div className="relative flex h-full w-full flex-col justify-start overflow-y-auto bg-[#efe7d4] text-[#2a2419] md:[justify-content:safe_center]">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 opacity-60"

@@ -16,7 +16,7 @@ export function CommuterPass({ section, onClose }: { section: Section; onClose: 
   const accent = section.accent
 
   return (
-    <div className="relative grid min-h-full w-full content-center overflow-y-auto bg-[#12161d] text-[#e8ecf2]">
+    <div className="relative flex h-full w-full flex-col justify-start overflow-y-auto bg-[#12161d] text-[#e8ecf2] md:[justify-content:safe_center]">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 opacity-40"

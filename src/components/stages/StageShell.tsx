@@ -30,7 +30,18 @@ export function StageShell({
   children: ReactNode
 }) {
   return (
-    <div className={`relative grid min-h-full w-full content-center overflow-y-auto ${className}`}>
+    // `h-full` not `min-h-full`: only a bounded height makes this an actual
+    // scroll container. With min-height the element simply grows to fit its
+    // content, and Stage's `overflow-hidden` then clips whatever spills.
+    //
+    // `justify-start` on small screens, safe-centred above. Centred content
+    // that overflows its container gets clipped at the *top* with no way to
+    // scroll back to it — which is what was cutting the stages off on a phone.
+    // `safe center` degrades to start when it would overflow, so desktop still
+    // centres without inheriting the bug.
+    <div
+      className={`relative flex h-full w-full flex-col justify-start overflow-y-auto md:[justify-content:safe_center] ${className}`}
+    >
       {grain && <div aria-hidden className="pointer-events-none absolute inset-0" style={grain} />}
 
       <button

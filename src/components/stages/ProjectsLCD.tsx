@@ -39,7 +39,7 @@ export function ProjectsLCD({ section, onClose }: { section: Section; onClose: (
   const accent = section.accent
 
   return (
-    <div className="relative grid min-h-full w-full content-center overflow-y-auto bg-[#0c0e13] px-5 py-12 md:px-10">
+    <div className="relative flex h-full w-full flex-col justify-start overflow-y-auto bg-[#0c0e13] px-5 py-10 md:px-10 md:py-12 md:[justify-content:safe_center]">
       <button
         onClick={onClose}
         className="absolute right-6 top-6 z-20 font-mono text-[11px] tracking-[0.2em] text-white/40 transition hover:text-white md:right-10 md:top-9"

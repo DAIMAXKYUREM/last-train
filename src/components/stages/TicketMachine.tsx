@@ -38,7 +38,7 @@ export function TicketMachine({ section, onClose }: { section: Section; onClose:
   ].filter((f) => Boolean(f.href))
 
   return (
-    <div className="relative grid min-h-full w-full place-items-center overflow-y-auto bg-black/55 px-5 py-10 backdrop-blur-xl md:py-14">
+    <div className="relative flex h-full w-full flex-col items-center justify-start overflow-y-auto bg-black/55 px-5 py-10 backdrop-blur-xl md:py-14 md:[justify-content:safe_center]">
       <button
         onClick={onClose}
         className="absolute right-6 top-6 z-20 font-mono text-[11px] tracking-[0.2em] text-white/45 transition hover:text-white md:right-10 md:top-9"
