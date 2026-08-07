@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Zen_Kaku_Gothic_New, JetBrains_Mono } from 'next/font/google'
+import { Zen_Kaku_Gothic_New, JetBrains_Mono, Caveat } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import './globals.css'
 import { OWNER } from '@/lib/content'
@@ -23,6 +23,14 @@ const mono = JetBrains_Mono({
   display: 'swap',
 })
 
+/** Margin notes on the bespoke section stages. */
+const hand = Caveat({
+  variable: '--font-hand',
+  subsets: ['latin'],
+  weight: ['500', '700'],
+  display: 'swap',
+})
+
 export const metadata: Metadata = {
   title: `${OWNER.name} — ${OWNER.role}`,
   description:
@@ -41,7 +49,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang="en" className={`${display.variable} ${mono.variable} h-full antialiased`}>
+    <html
+      lang="en"
+      className={`${display.variable} ${mono.variable} ${hand.variable} h-full antialiased`}
+    >
       <body className="min-h-full bg-[#0d121c] text-white">
         {children}
         <Analytics />

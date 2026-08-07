@@ -89,12 +89,23 @@ export function posterSlot(index: number) {
   }
 }
 
-/** Where the camera sits when reading poster `index`, and what it looks at. */
+/**
+ * Where the camera sits when reading poster `index`, and what it looks at.
+ *
+ * Two things this has to get right. It sits across the aisle and back, rather
+ * than pressed up against the poster — close enough to read, far enough that
+ * the carriage is still visible around it.
+ *
+ * And it aims *past* the poster, further down the car. Looking at the left wall
+ * puts screen-right toward −Z, so targeting behind the poster pushes it into
+ * the left of frame and leaves the right side clear for the reading panel,
+ * which covers about 40% of a desktop viewport.
+ */
 export function posterView(index: number) {
   const slot = posterSlot(index)
   return {
-    position: [0.42, slot.y - 0.06, slot.z + 0.05] as [number, number, number],
-    target: [slot.x, slot.y, slot.z] as [number, number, number],
+    position: [0.95, slot.y - 0.22, slot.z + 0.15] as [number, number, number],
+    target: [slot.x, slot.y - 0.05, slot.z - 0.62] as [number, number, number],
   }
 }
 
@@ -105,8 +116,26 @@ export function posterView(index: number) {
  * dressing.
  */
 export const HOME_VIEW = {
-  position: [0.88, 1.15, 2.15] as [number, number, number],
-  target: [-0.7, 1.35, -1.0] as [number, number, number],
+  position: [0.95, 1.18, 2.05] as [number, number, number],
+  target: [-0.72, 1.24, -0.25] as [number, number, number],
+}
+
+/**
+ * Hard bounds on where the camera may ever be, in metres.
+ *
+ * Orbit distance and angle limits are not enough on their own: a target near
+ * the left wall plus a few metres of orbit radius puts the camera outside the
+ * carriage looking back in through a culled wall. This is enforced every frame
+ * on the camera position itself, so there is no combination of inputs that
+ * escapes.
+ */
+export const CAMERA_BOUNDS = {
+  minX: -CAR.halfWidth + 0.28,
+  maxX: CAR.halfWidth - 0.28,
+  minY: 0.78,
+  maxY: CAR.ceiling - 0.3,
+  minZ: CAR.zStart + 0.9,
+  maxZ: CAR.zEnd - 0.7,
 }
 
 /**
@@ -117,7 +146,13 @@ export const HOME_VIEW = {
  * horizontal thighs rest on it rather than intersecting it; X sits the pelvis
  * back toward the backrest so the shins reach the floor at the aisle edge.
  */
-export const AVATAR_SEAT = {
-  position: [-1.18, CAR.seatTop + 0.06, 0.35] as [number, number, number],
-  facing: Math.PI / 2, // rotate a +Z-facing VRM 1.0 model to look toward +X
-}
+export const AVATAR_SEATS: { position: [number, number, number]; facing: number }[] = [
+  // Seat A — centred in the default view.
+  { position: [-1.18, CAR.seatTop + 0.06, -0.28], facing: Math.PI / 2 },
+  // Seat B — empty for now. Roughly a conversation's distance along the bench,
+  // for the second character.
+  { position: [-1.18, CAR.seatTop + 0.06, 0.52], facing: Math.PI / 2 },
+]
+
+/** @deprecated use AVATAR_SEATS */
+export const AVATAR_SEAT = AVATAR_SEATS[0]

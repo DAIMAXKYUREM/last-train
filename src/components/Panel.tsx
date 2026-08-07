@@ -1,7 +1,182 @@
 'use client'
 
-import { useEffect } from 'react'
-import { ALL_SECTIONS } from '@/lib/content'
+import { useEffect, type CSSProperties, type ReactNode } from 'react'
+import { ALL_SECTIONS, type Entry, type Section } from '@/lib/content'
+
+/** Wraps an entry in a link when it has one, and staggers it in either way. */
+function Row({
+  entry,
+  index,
+  className,
+  style,
+  children,
+}: {
+  entry: Entry
+  index: number
+  className: string
+  style?: CSSProperties
+  children: ReactNode
+}) {
+  return (
+    <li
+      className={`stop-arrive ${className}`}
+      style={{ animationDelay: `${250 + index * 75}ms`, ...style }}
+    >
+      {entry.href ? (
+        <a
+          href={entry.href}
+          target={entry.href.startsWith('http') ? '_blank' : undefined}
+          rel="noreferrer noopener"
+          className="block transition hover:opacity-80"
+        >
+          {children}
+        </a>
+      ) : (
+        children
+      )}
+    </li>
+  )
+}
+
+function LinkArrow({ entry }: { entry: Entry }) {
+  if (!entry.href) return null
+  return <span className="shrink-0 font-mono text-[10px] tracking-widest text-white/30">↗</span>
+}
+
+/**
+ * Entry layout, chosen per section.
+ *
+ * Skills are a vocabulary, awards are a ranking, papers are citations — each
+ * wants a different shape, and rendering all three as the same bulleted list
+ * is the sort of thing that makes a portfolio read as a form someone filled in.
+ */
+function Entries({ section }: { section: Section }) {
+  const { accent, panel, entries } = section
+
+  if (panel === 'chips') {
+    return (
+      <ul className="mt-9 space-y-7">
+        {entries.map((entry, i) => (
+          <Row key={i} entry={entry} index={i} className="">
+            <p className="font-mono text-[11px] tracking-[0.2em]" style={{ color: accent }}>
+              {entry.title.toUpperCase()}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {(entry.body ?? '')
+                .split(/[,.]\s*/)
+                .map((t) => t.trim())
+                .filter(Boolean)
+                .map((t) => (
+                  <span
+                    key={t}
+                    className="rounded-md border border-white/12 bg-white/[0.04] px-2.5 py-1 text-[12.5px] text-white/75"
+                  >
+                    {t}
+                  </span>
+                ))}
+            </div>
+          </Row>
+        ))}
+      </ul>
+    )
+  }
+
+  if (panel === 'ranked') {
+    return (
+      <ol className="mt-9 space-y-5">
+        {entries.map((entry, i) => (
+          <Row
+            key={i}
+            entry={entry}
+            index={i}
+            className="flex gap-4 rounded-lg border border-white/8 bg-white/[0.03] p-4"
+          >
+            <span
+              className="shrink-0 font-mono text-[26px] font-bold leading-none tabular-nums"
+              style={{ color: accent, opacity: 1 - i * 0.16 }}
+            >
+              {String(i + 1).padStart(2, '0')}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-baseline justify-between gap-3">
+                <h3 className="text-[15.5px] font-bold text-white/95">{entry.title}</h3>
+                <LinkArrow entry={entry} />
+              </span>
+              {entry.meta && (
+                <p className="mt-1 font-mono text-[11px] leading-relaxed tracking-wider text-white/40">
+                  {entry.meta}
+                </p>
+              )}
+            </span>
+          </Row>
+        ))}
+      </ol>
+    )
+  }
+
+  if (panel === 'cite') {
+    return (
+      <ol className="mt-9 space-y-8">
+        {entries.map((entry, i) => (
+          <Row key={i} entry={entry} index={i} className="relative pl-9">
+            <span
+              className="absolute left-0 top-0.5 font-mono text-[11px] tabular-nums"
+              style={{ color: accent }}
+            >
+              [{i + 1}]
+            </span>
+            <h3 className="font-serif text-[17px] leading-snug text-white/95">
+              {entry.title} <LinkArrow entry={entry} />
+            </h3>
+            {entry.meta && (
+              <p className="mt-2 text-[13px] italic leading-relaxed text-white/55">{entry.meta}</p>
+            )}
+            {entry.body && (
+              <p className="mt-1 font-mono text-[11px] tracking-wide text-white/35">{entry.body}</p>
+            )}
+          </Row>
+        ))}
+      </ol>
+    )
+  }
+
+  return (
+    <ul className="mt-9 space-y-7">
+      {entries.map((entry, i) => (
+        <Row
+          key={i}
+          entry={entry}
+          index={i}
+          className="border-l-2 pl-5"
+          style={{ borderColor: `${accent}44` }}
+        >
+          <div className="flex items-baseline justify-between gap-4">
+            <h3 className="text-[17px] font-bold text-white/95">{entry.title}</h3>
+            <LinkArrow entry={entry} />
+          </div>
+          {entry.meta && (
+            <p className="mt-1 font-mono text-[11px] tracking-wider text-white/40">{entry.meta}</p>
+          )}
+          {entry.body && (
+            <p className="mt-2 text-[14.5px] leading-relaxed text-white/65">{entry.body}</p>
+          )}
+          {entry.tags && entry.tags.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {entry.tags.map((t) => (
+                <span
+                  key={t}
+                  className="rounded-full border border-white/12 px-2.5 py-0.5 font-mono text-[10px] tracking-wider text-white/45"
+                >
+                  {t}
+                </span>
+              ))}
+            </div>
+          )}
+        </Row>
+      ))}
+    </ul>
+  )
+}
 
 /**
  * The reading panel.
@@ -81,68 +256,7 @@ export function Panel({
               </p>
             )}
 
-            <ul className="mt-9 space-y-7">
-              {section.entries.map((entry, i) => {
-                const inner = (
-                  <>
-                    <div className="flex items-baseline justify-between gap-4">
-                      <h3 className="text-[17px] font-bold text-white/95">{entry.title}</h3>
-                      {entry.href && (
-                        <span className="shrink-0 font-mono text-[10px] tracking-widest text-white/30">
-                          ↗
-                        </span>
-                      )}
-                    </div>
-                    {entry.meta && (
-                      <p className="mt-1 font-mono text-[11px] tracking-wider text-white/40">
-                        {entry.meta}
-                      </p>
-                    )}
-                    {entry.body && (
-                      <p className="mt-2 text-[14.5px] leading-relaxed text-white/65">
-                        {entry.body}
-                      </p>
-                    )}
-                    {entry.tags && entry.tags.length > 0 && (
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        {entry.tags.map((t) => (
-                          <span
-                            key={t}
-                            className="rounded-full border border-white/12 px-2.5 py-0.5 font-mono text-[10px] tracking-wider text-white/45"
-                          >
-                            {t}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </>
-                )
-
-                return (
-                  <li
-                    key={i}
-                    className="stop-arrive border-l-2 pl-5"
-                    style={{
-                      borderColor: `${section.accent}44`,
-                      animationDelay: `${250 + i * 75}ms`,
-                    }}
-                  >
-                    {entry.href ? (
-                      <a
-                        href={entry.href}
-                        target={entry.href.startsWith('http') ? '_blank' : undefined}
-                        rel="noreferrer noopener"
-                        className="block transition hover:opacity-80"
-                      >
-                        {inner}
-                      </a>
-                    ) : (
-                      inner
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
+            <Entries section={section} />
           </div>
         )}
       </div>

@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { VRM, VRMLoaderPlugin, VRMUtils, type VRMHumanBoneName } from '@pixiv/three-vrm'
 import { PALETTE, toonMat, SWAY } from '@/lib/toon'
-import { AVATAR_SEAT } from '@/lib/layout'
+import { AVATAR_SEATS } from '@/lib/layout'
 
 const AVATAR_URL = '/avatar.vrm'
 
@@ -124,11 +124,22 @@ function useVRM(url: string) {
   return { vrm, checked }
 }
 
-/** Breathing, head drift, and blinking — layered on top of the static pose. */
+/**
+ * Expressions the character drifts through while sitting there.
+ *
+ * Weighted toward the quiet ones — a face that cycles evenly through happy,
+ * sad and surprised reads as a demo reel, not a person on a late train.
+ */
+const MOODS = ['relaxed', 'relaxed', 'happy', 'relaxed', 'sad', 'happy', 'surprised'] as const
+
+/** Breathing, head drift, blinking, and a slow drift of expression. */
 function useSeatedIdle(vrm: VRM | null) {
+  const mood = useRef({ name: '', weight: 0, target: 0, timer: 5, holding: false })
+
   useFrame((state, dt) => {
     if (!vrm) return
     const t = state.clock.elapsedTime
+    const step = Math.min(dt, 0.05)
     const bone = (n: VRMHumanBoneName) => vrm.humanoid.getNormalizedBoneNode(n)
 
     const chest = bone('chest') ?? bone('upperChest')
@@ -152,7 +163,27 @@ function useSeatedIdle(vrm: VRM | null) {
     const blink = Math.max(0, Math.pow(Math.sin(t * 1.7), 64))
     vrm.expressionManager?.setValue('blink', blink)
 
-    vrm.update(Math.min(dt, 0.05))
+    // Expression drift. Holds a mood for a couple of seconds, then returns to
+    // neutral for a longer stretch — the gaps matter more than the moods do.
+    const m = mood.current
+    m.timer -= step
+    if (m.timer <= 0) {
+      if (m.holding) {
+        m.target = 0
+        m.holding = false
+        m.timer = 7 + Math.random() * 8
+      } else {
+        if (m.name) vrm.expressionManager?.setValue(m.name, 0) // release the last one
+        m.name = MOODS[Math.floor(Math.random() * MOODS.length)]
+        m.target = 0.5 + Math.random() * 0.32
+        m.holding = true
+        m.timer = 1.8 + Math.random() * 2.4
+      }
+    }
+    m.weight += (m.target - m.weight) * (1 - Math.pow(0.015, step))
+    if (m.name) vrm.expressionManager?.setValue(m.name, m.weight)
+
+    vrm.update(step)
   })
 }
 
@@ -212,14 +243,19 @@ function Placeholder() {
   )
 }
 
-export function Avatar() {
-  const { vrm, checked } = useVRM(AVATAR_URL)
+/**
+ * `seat` indexes AVATAR_SEATS. Seat 1 is left empty for now — it is where the
+ * second character goes when these two start talking to each other.
+ */
+export function Avatar({ seat = 0, url = AVATAR_URL }: { seat?: number; url?: string }) {
+  const { vrm, checked } = useVRM(url)
   useSeatedIdle(vrm)
 
+  const spot = AVATAR_SEATS[seat] ?? AVATAR_SEATS[0]
   if (!checked) return null
 
   return (
-    <group position={AVATAR_SEAT.position} rotation={[0, AVATAR_SEAT.facing, 0]}>
+    <group position={spot.position} rotation={[0, spot.facing, 0]}>
       {vrm ? <primitive object={vrm.scene} /> : <Placeholder />}
     </group>
   )

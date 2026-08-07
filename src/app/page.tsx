@@ -6,7 +6,11 @@ import { useDeviceTier } from '@/lib/useDeviceTier'
 import { Fallback2D } from '@/components/Fallback2D'
 import { Hud } from '@/components/Hud'
 import { Panel } from '@/components/Panel'
+import { Stage } from '@/components/Stage'
 import { Loader } from '@/components/Loader'
+import { RadioPanel } from '@/components/RadioPanel'
+import { ALL_SECTIONS } from '@/lib/content'
+import { useRadio } from '@/lib/radio'
 
 // Kept out of the server bundle entirely — nothing in the 3D tree can render
 // without a DOM, and there is no reason to ship three.js to the server.
@@ -16,10 +20,12 @@ const Scene = dynamic(() => import('@/components/Scene').then((m) => m.Scene), {
 
 export default function Page() {
   const device = useDeviceTier()
+  const radio = useRadio()
   const [activeId, setActiveId] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
 
   const is3D = device !== null && device.tier !== 'fallback'
+  const hasStage = Boolean(ALL_SECTIONS.find((s) => s.id === activeId)?.stage)
 
   useEffect(() => {
     if (!is3D) return
@@ -40,11 +46,28 @@ export default function Page() {
   return (
     <>
       <div className="fixed inset-0">
-        <Scene tier={device.tier} activeId={activeId} onSelect={select} onReady={onReady} />
+        <Scene
+          tier={device.tier}
+          activeId={activeId}
+          onSelect={select}
+          onReady={onReady}
+          tv={{
+            title: radio.label,
+            subtitle: radio.hasEmbed ? 'SPOTIFY' : '',
+            playing: radio.open,
+            onOpen: () => radio.setOpen(true),
+          }}
+        />
       </div>
 
       <Hud activeId={activeId} onSelect={select} dimmed={activeId !== null} />
-      <Panel activeId={activeId} onClose={close} />
+
+      {/* A section either gets a bespoke full-screen stage or the sliding
+          panel — never both. */}
+      <Panel activeId={hasStage ? null : activeId} onClose={close} />
+      <Stage activeId={activeId} onClose={close} />
+      <RadioPanel radio={radio} />
+
       <Loader ready={ready} />
     </>
   )

@@ -213,12 +213,21 @@ export function Props() {
       <OppositeWallAds />
       <PrioritySeat />
 
-      {/* Left bench, beside the avatar. */}
-      <Hoverable position={[-1.16, CAR.seatTop + 0.065, -0.32]} label="STILL WARM">
+      {/* Left bench. Both of these have to clear two volumes, not one: the
+          seated avatar around z = -0.28, and the empty seat at z = 0.52 held
+          for the second character. Anything between them reads as intersecting
+          somebody even when it technically is not. */}
+      <Hoverable position={[-1.16, CAR.seatTop + 0.065, -1.62]} label="STILL WARM">
         <CoffeeCan />
       </Hoverable>
 
-      <Hoverable position={[-1.14, CAR.seatTop + 0.13, 1.05]} label="HEAVIER THAN IT LOOKS" rotation={[0, 0.28, 0]}>
+      {/* On the floor by the bench rather than on the seat — a bag at lap
+          height next to a seated figure overlaps him from almost every angle. */}
+      <Hoverable
+        position={[-0.94, 0.125, 1.18]}
+        label="HEAVIER THAN IT LOOKS"
+        rotation={[0, 0.34, 0]}
+      >
         <Bag />
       </Hoverable>
 

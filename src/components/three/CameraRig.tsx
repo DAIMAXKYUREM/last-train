@@ -5,27 +5,29 @@ import { OrbitControls } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
-import { HOME_VIEW } from '@/lib/layout'
+import { HOME_VIEW, CAMERA_BOUNDS } from '@/lib/layout'
 
 export type View = { position: [number, number, number]; target: [number, number, number] }
 
+const BOUND_MIN = new THREE.Vector3(CAMERA_BOUNDS.minX, CAMERA_BOUNDS.minY, CAMERA_BOUNDS.minZ)
+const BOUND_MAX = new THREE.Vector3(CAMERA_BOUNDS.maxX, CAMERA_BOUNDS.maxY, CAMERA_BOUNDS.maxZ)
+
 /**
- * Orbit controls plus a fly-to.
+ * Orbit controls, a fly-to, and a hard cage around the camera.
  *
- * Controls are switched off for the duration of a flight rather than being
- * driven through: OrbitControls derives the camera position from its own
- * spherical state on every update, so lerping the camera underneath it just
- * gets overwritten. Disable, fly, hand back — and re-seat the controls at the
- * new target on arrival so the next drag starts from where the user is
- * actually looking.
+ * Flight state lives in a ref rather than React state: it starts and ends every
+ * time a poster opens or closes, and routing that through a render just to flip
+ * a boolean is wasted work.
+ *
+ * The flight does not disable the controls. It does not need to — OrbitControls
+ * re-derives its orbit from the live camera position on every update and, with
+ * no pointer input, leaves the position alone. drei registers its update at
+ * priority −1, so this callback runs afterwards and gets the last word. A drag
+ * mid-flight simply cancels the flight, which is the behaviour you want anyway.
  */
 export function CameraRig({ view }: { view: View | null }) {
   const controls = useRef<OrbitControlsImpl>(null)
   const camera = useThree((s) => s.camera)
-
-  // Flight state lives in a ref, not React state. A flight starts and ends
-  // every time a poster is opened or closed; routing that through a render
-  // just to flip one boolean on the controls is wasted work.
   const flying = useRef(false)
 
   const destPos = useRef(new THREE.Vector3(...HOME_VIEW.position))
@@ -40,32 +42,60 @@ export function CameraRig({ view }: { view: View | null }) {
     flying.current = true
   }, [view])
 
-  useFrame((_, dt) => {
+  // Taking hold of the camera cancels whatever it was doing.
+  useEffect(() => {
     const c = controls.current
     if (!c) return
-
-    c.enabled = !flying.current
-    if (!flying.current) return
-
-    // Frame-rate independent easing.
-    const k = 1 - Math.pow(0.0022, Math.min(dt, 0.05))
-    camera.position.lerp(destPos.current, k)
-    liveTarget.current.lerp(destTarget.current, k)
-    camera.lookAt(liveTarget.current)
-
-    if (
-      camera.position.distanceTo(destPos.current) < 0.015 &&
-      liveTarget.current.distanceTo(destTarget.current) < 0.015
-    ) {
-      camera.position.copy(destPos.current)
-      liveTarget.current.copy(destTarget.current)
-      // Re-seat the controls at the new target so the next drag starts from
-      // where the user is actually looking. `update()` re-derives the orbit
-      // from the live camera position, so this does not snap.
-      c.target.copy(destTarget.current)
-      c.update()
+    const cancel = () => {
       flying.current = false
     }
+    c.addEventListener('start', cancel)
+    return () => c.removeEventListener('start', cancel)
+  }, [])
+
+  useFrame((_, dt) => {
+    if (flying.current) {
+      // Frame-rate independent easing.
+      const k = 1 - Math.pow(0.0022, Math.min(dt, 0.05))
+      camera.position.lerp(destPos.current, k)
+      liveTarget.current.lerp(destTarget.current, k)
+
+      // Carry the controls' target along with the camera, every frame.
+      //
+      // This is load-bearing, not tidiness. OrbitControls checks its distance
+      // and angle limits against `target`, so leaving it parked at the old
+      // view means that mid-flight it measures an offset spanning half the
+      // carriage, decides the orbit is illegal, and hauls the camera back —
+      // against the lerp, sixty times a second. The result is a violent shake,
+      // and it gets worse the further down the car you are flying, because the
+      // stale offset gets longer.
+      //
+      // Moving both endpoints together keeps the offset a lerp between two
+      // legal offsets, so the limits stay satisfied the whole way.
+      controls.current?.target.copy(liveTarget.current)
+      camera.lookAt(liveTarget.current)
+
+      if (
+        camera.position.distanceTo(destPos.current) < 0.015 &&
+        liveTarget.current.distanceTo(destTarget.current) < 0.015
+      ) {
+        camera.position.copy(destPos.current)
+        liveTarget.current.copy(destTarget.current)
+        // Re-seat the controls at the new target so the next drag starts from
+        // where the user is actually looking.
+        controls.current?.target.copy(destTarget.current)
+        controls.current?.update()
+        flying.current = false
+      }
+      return
+    }
+
+    // Last word on where the camera is. Distance and angle limits cannot
+    // express "inside the carriage" — a target near the left wall plus a few
+    // metres of orbit radius still lands you outside, looking back in through a
+    // culled wall. Clamping the position itself has no escape, and it does not
+    // fight the controls, which re-derive the orbit from wherever the camera is.
+    camera.position.clamp(BOUND_MIN, BOUND_MAX)
   })
 
   return (
@@ -77,10 +107,6 @@ export function CameraRig({ view }: { view: View | null }) {
       enablePan={false}
       rotateSpeed={0.42}
       zoomSpeed={0.6}
-      // Keep the camera inside the carriage. The limits are tight on purpose:
-      // this is an interior, and an unconstrained orbit lets you back out
-      // through a wall and stare at the scene from angles it was never
-      // composed for. Being seated is what justifies a restricted camera.
       minDistance={1.0}
       maxDistance={4.0}
       minPolarAngle={Math.PI * 0.34}

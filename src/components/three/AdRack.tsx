@@ -43,8 +43,12 @@ function Poster({
   useFrame((_, dt) => {
     // Lean out of the wall a touch on hover — cheap, and it makes the whole
     // rack feel like a set of physical objects rather than decals.
-    const targetTilt = hovered || active ? -0.22 : 0
-    const targetOut = hovered || active ? 0.07 : 0
+    //
+    // The tilt is hover-only. On the active poster it fought the focus camera:
+    // you are parked in front of the thing trying to read it, and a 12° skew
+    // makes that harder for no gain. Active gets the lift, not the lean.
+    const targetTilt = hovered && !active ? -0.2 : 0
+    const targetOut = hovered || active ? 0.09 : 0
     const k = 1 - Math.pow(0.001, Math.min(dt, 0.05))
     ref.current.rotation.z += (targetTilt - ref.current.rotation.z) * k
     ref.current.position.x += (slot.x + targetOut - ref.current.position.x) * k

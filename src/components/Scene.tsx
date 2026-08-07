@@ -17,6 +17,7 @@ import { Fittings } from './three/Fittings'
 import { NightCity } from './three/NightCity'
 import { AdRack } from './three/AdRack'
 import { Props } from './three/Props'
+import { CarTV } from './three/CarTV'
 import { Avatar } from './three/Avatar'
 import { CameraRig } from './three/CameraRig'
 import { Station } from './three/Station'
@@ -86,16 +87,25 @@ function FirstFrame({ onReady }: { onReady: () => void }) {
   return null
 }
 
+export type TvProps = {
+  title: string | null
+  subtitle: string
+  playing: boolean
+  onOpen: () => void
+}
+
 export function Scene({
   tier,
   activeId,
   onSelect,
   onReady,
+  tv,
 }: {
   tier: DeviceTier
   activeId: string | null
   onSelect: (id: string) => void
   onReady: () => void
+  tv: TvProps
 }) {
   const index = useMemo(
     () => (activeId ? ALL_SECTIONS.findIndex((s) => s.id === activeId) : -1),
@@ -146,6 +156,7 @@ export function Scene({
           <Fittings />
           <AdRack activeId={activeId} onSelect={onSelect} />
           <Props />
+          <CarTV {...tv} />
           <Avatar />
         </CarSway>
 
