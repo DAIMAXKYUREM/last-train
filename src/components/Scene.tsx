@@ -205,7 +205,13 @@ export function Scene({
           <Props />
           <CarTV {...tv} />
           <Avatar />
-          <Avatar seat={1} url={agent.url} focus={agent.focus} onSelect={agent.onSelect} />
+          <Avatar
+            seat={1}
+            url={agent.url}
+            focus={agent.focus}
+            placeholder={false}
+            onSelect={agent.onSelect}
+          />
         </CarSway>
 
         <Preload all />

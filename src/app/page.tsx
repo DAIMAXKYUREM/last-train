@@ -18,9 +18,10 @@ import { useAgentChat } from '@/lib/useAgentChat'
  * The passenger opposite. AvatarSample_C, whose licence requires credit — see
  * the CREDITS entry in content.ts, which is an obligation rather than a nicety.
  *
- * ~11 MB, and most visitors never open the chat, so the path is only handed to
- * the Avatar once someone actually starts a conversation. Until then the seat
- * holds the cel-shaded stand-in, which is itself the click target.
+ * Loaded up front despite being ~11 MB. Deferring it until the chat opened
+ * halved the initial payload, but left a grey stand-in sitting beside a
+ * finished character for as long as nobody spoke to him — and that looked
+ * broken, which costs more than the megabytes save.
  */
 const AGENT_AVATAR = '/avatar-agent.vrm'
 
@@ -73,7 +74,7 @@ export default function Page() {
             onOpen: () => radio.setOpen(true),
           }}
           agent={{
-            url: chat.started ? AGENT_AVATAR : '',
+            url: AGENT_AVATAR,
             focus: chat.open,
             onSelect: () => chat.setOpen(true),
           }}

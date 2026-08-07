@@ -299,12 +299,21 @@ export function Avatar({
   seat = 0,
   url = AVATAR_URL,
   focus = false,
+  placeholder = true,
   onSelect,
 }: {
   seat?: number
   url?: string
   /** Turn to face the camera — set while they are being spoken to. */
   focus?: boolean
+  /**
+   * Show the cel-shaded stand-in when there is no VRM.
+   *
+   * Worth turning off for a seat whose model is definitely coming: an empty
+   * bench for a couple of seconds reads as an empty bench, whereas a grey
+   * mannequin sitting beside a finished character reads as broken.
+   */
+  placeholder?: boolean
   onSelect?: () => void
 }) {
   const spot = AVATAR_SEATS[seat] ?? AVATAR_SEATS[0]
@@ -333,7 +342,7 @@ export function Avatar({
       }
       onPointerOut={onSelect && (() => void (document.body.style.cursor = 'auto'))}
     >
-      {vrm ? <primitive object={vrm.scene} /> : <Placeholder />}
+      {vrm ? <primitive object={vrm.scene} /> : placeholder ? <Placeholder /> : null}
     </group>
   )
 }

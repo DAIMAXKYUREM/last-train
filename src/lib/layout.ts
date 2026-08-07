@@ -149,9 +149,10 @@ export const CAMERA_BOUNDS = {
 export const AVATAR_SEATS: { position: [number, number, number]; facing: number }[] = [
   // Seat A — centred in the default view.
   { position: [-1.18, CAR.seatTop + 0.06, -0.28], facing: Math.PI / 2 },
-  // Seat B — empty for now. Roughly a conversation's distance along the bench,
-  // for the second character.
-  { position: [-1.18, CAR.seatTop + 0.06, 0.52], facing: Math.PI / 2 },
+  // Seat B — the agent, further down the bench, between seat A and the coffee
+  // can at z = -1.62. Roughly 0.77 m apart: close enough to be talking, far
+  // enough not to be crowding.
+  { position: [-1.18, CAR.seatTop + 0.06, -1.05], facing: Math.PI / 2 },
 ]
 
 /** @deprecated use AVATAR_SEATS */
