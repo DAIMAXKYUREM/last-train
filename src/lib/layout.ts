@@ -101,8 +101,23 @@ export function posterSlot(index: number) {
  * the left of frame and leaves the right side clear for the reading panel,
  * which covers about 40% of a desktop viewport.
  */
-export function posterView(index: number) {
+export function posterView(index: number, narrow = false) {
   const slot = posterSlot(index)
+
+  if (narrow) {
+    // Portrait: aim straight at it, and back off.
+    //
+    // The offset below is what puts the poster left of centre for the desktop
+    // side panel. On a tall screen the horizontal field is already about a
+    // third of the desktop one, so that same offset pushes half the poster off
+    // frame. There is no right-hand column to protect here anyway — the panel
+    // is a bottom sheet and the stages are full screen.
+    return {
+      position: [1.05, slot.y - 0.16, slot.z + 0.04] as [number, number, number],
+      target: [slot.x, slot.y - 0.02, slot.z] as [number, number, number],
+    }
+  }
+
   return {
     position: [0.95, slot.y - 0.22, slot.z + 0.15] as [number, number, number],
     target: [slot.x, slot.y - 0.05, slot.z - 0.62] as [number, number, number],

@@ -9,7 +9,7 @@ import { PALETTE } from '@/lib/toon'
 import { HOME_VIEW, posterView, CAR } from '@/lib/layout'
 import { ALL_SECTIONS } from '@/lib/content'
 import { motion } from '@/lib/motion'
-import type { DeviceTier } from '@/lib/useDeviceTier'
+import { useIsNarrow, type DeviceTier } from '@/lib/useDeviceTier'
 
 import { CarSway } from './three/CarSway'
 import { TrainCar } from './three/TrainCar'
@@ -159,7 +159,8 @@ export function Scene({
     [activeId],
   )
 
-  const view = useMemo(() => (index < 0 ? null : posterView(index)), [index])
+  const narrow = useIsNarrow()
+  const view = useMemo(() => (index < 0 ? null : posterView(index, narrow)), [index, narrow])
 
   // Held at the last station rather than cleared, so the platform boards still
   // read correctly while the train is pulling out of it.

@@ -79,3 +79,34 @@ function getServerSnapshot(): null {
 export function useDeviceTier(): DeviceInfo | null {
   return useSyncExternalStore<DeviceInfo | null>(subscribe, getSnapshot, getServerSnapshot)
 }
+
+/**
+ * True when the viewport is too narrow to compose against — portrait phones,
+ * mostly.
+ *
+ * Keyed on aspect ratio rather than width because the thing that actually
+ * breaks is the horizontal field of view, which is a function of shape, not
+ * size. A short wide window is fine; a tall narrow one is not.
+ */
+const NARROW = '(max-aspect-ratio: 5/4)'
+
+let narrowCache: boolean | null = null
+
+function subscribeNarrow(onChange: () => void) {
+  const mql = window.matchMedia(NARROW)
+  const handler = () => {
+    narrowCache = null
+    onChange()
+  }
+  mql.addEventListener('change', handler)
+  return () => mql.removeEventListener('change', handler)
+}
+
+function narrowSnapshot(): boolean {
+  narrowCache ??= window.matchMedia(NARROW).matches
+  return narrowCache
+}
+
+export function useIsNarrow(): boolean {
+  return useSyncExternalStore(subscribeNarrow, narrowSnapshot, () => false)
+}
