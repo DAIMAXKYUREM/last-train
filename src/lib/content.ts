@@ -314,6 +314,14 @@ export const CREDITS: Entry[] = [
     body: 'The car, seats, straps, poles, poster frames, props, and the city outside are all generated in code rather than modelled — which is why the whole scene loads in well under a megabyte, before the avatar.',
   },
   {
+    // `creditNotation: required` in the file's own VRM metadata — this entry is
+    // a licence obligation, not decoration. Do not remove it while the model
+    // is in use.
+    title: 'The passenger opposite',
+    meta: 'AvatarSample_C · VRM sample avatar',
+    body: 'The agent you can talk to. Supplied under terms permitting redistribution and modification, with credit.',
+  },
+  {
     title: 'Character',
     meta: 'Made in VRoid Studio',
     body: 'Rendered with @pixiv/three-vrm. The seated pose and idle are procedural; the hair moves on VRM spring bones.',

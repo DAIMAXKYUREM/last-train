@@ -18,8 +18,21 @@ is a deliberate position, not a placeholder: it keeps the payload tiny and
 sidesteps licensing entirely. Add downloaded models only where they beat what
 the primitives already do.
 
-The avatar (`public/avatar.vrm`) is authored by the site owner in VRoid Studio
-and carries no third-party licence.
+Two VRM avatars ship:
+
+| File | Origin | Licence |
+|---|---|---|
+| `public/avatar.vrm` | Authored by the site owner in VRoid Studio | Owner's own work |
+| `public/avatar-agent.vrm` | **AvatarSample_C** — the passenger opposite | Supplied permitting redistribution and modification, **credit required** |
+
+The agent avatar's embedded metadata sets `creditNotation: required`, so the
+`CREDITS` entry naming it in `src/lib/content.ts` is a licence obligation, not
+decoration. Do not remove it while the model is in use.
+
+Worth knowing: `AvatarSample_C` is the stock VRM sample model, widely
+recognisable to anyone who has worked with three-vrm or VRoid. A character
+authored specifically for this site would read as more deliberate, and would
+remove the attribution requirement entirely.
 
 ---
 

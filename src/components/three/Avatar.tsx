@@ -58,6 +58,14 @@ function useVRM(url: string) {
     let loaded: VRM | null = null
 
     async function run() {
+      // An empty url means "not wanted yet" — the caller is deferring this
+      // model until something asks for it. Report checked so the stand-in
+      // renders rather than leaving an empty seat.
+      if (!url) {
+        setChecked(true)
+        return
+      }
+
       try {
         // Probe first: a 404 here is the expected case while the avatar is
         // still being made, and GLTFLoader would turn it into a console error.
@@ -132,9 +140,26 @@ function useVRM(url: string) {
  */
 const MOODS = ['relaxed', 'relaxed', 'happy', 'relaxed', 'sad', 'happy', 'surprised'] as const
 
-/** Breathing, head drift, blinking, and a slow drift of expression. */
-function useSeatedIdle(vrm: VRM | null) {
+const HEAD_WORLD = new THREE.Vector3()
+const TO_TARGET = new THREE.Vector3()
+
+/** Shortest signed angle between two headings. */
+function wrapAngle(a: number): number {
+  return Math.atan2(Math.sin(a), Math.cos(a))
+}
+
+/**
+ * Breathing, head drift, blinking, expression drift — and, when `focus` is set,
+ * turning to face whoever is being spoken to.
+ *
+ * The head turn is what makes a seated figure read as *in conversation*. Two
+ * people on a bench both staring across the aisle look like strangers sharing a
+ * carriage no matter what text appears on screen. VRM's own `lookAt` drives the
+ * eyes; the head yaw on top of it is what you actually notice.
+ */
+function useSeatedIdle(vrm: VRM | null, facing: number, focus: boolean) {
   const mood = useRef({ name: '', weight: 0, target: 0, timer: 5, holding: false })
+  const turn = useRef(0)
 
   useFrame((state, dt) => {
     if (!vrm) return
@@ -148,9 +173,28 @@ function useSeatedIdle(vrm: VRM | null) {
     const neck = bone('neck')
 
     if (chest) chest.rotation.x = Math.sin(t * 0.9) * 0.022
+
+    // How far the head should be turned from straight ahead, eased.
+    let want = 0
+    if (focus && head) {
+      head.getWorldPosition(HEAD_WORLD)
+      TO_TARGET.copy(state.camera.position).sub(HEAD_WORLD)
+      // The model faces +Z in its own frame and the group is yawed by `facing`,
+      // so subtract that to get the turn relative to where it already looks.
+      want = THREE.MathUtils.clamp(
+        wrapAngle(Math.atan2(TO_TARGET.x, TO_TARGET.z) - facing),
+        -0.7,
+        0.7,
+      )
+    }
+    turn.current += (want - turn.current) * (1 - Math.pow(0.008, step))
+
     if (head) {
-      head.rotation.y = Math.sin(t * 0.31) * 0.13
-      head.rotation.x = Math.sin(t * 0.47) * 0.05
+      // Idle drift shrinks as the turn grows — someone paying attention to you
+      // stops glancing around the carriage.
+      const idle = 1 - Math.min(1, Math.abs(turn.current) / 0.7)
+      head.rotation.y = turn.current + Math.sin(t * 0.31) * 0.13 * idle
+      head.rotation.x = Math.sin(t * 0.47) * 0.05 * idle
     }
     if (neck) neck.rotation.z = Math.sin(t * 0.23) * 0.03
 
@@ -247,15 +291,48 @@ function Placeholder() {
  * `seat` indexes AVATAR_SEATS. Seat 1 is left empty for now — it is where the
  * second character goes when these two start talking to each other.
  */
-export function Avatar({ seat = 0, url = AVATAR_URL }: { seat?: number; url?: string }) {
-  const { vrm, checked } = useVRM(url)
-  useSeatedIdle(vrm)
-
+/**
+ * `seat` indexes AVATAR_SEATS. Pass `onSelect` to make the figure clickable —
+ * that is how you start a conversation with the passenger opposite.
+ */
+export function Avatar({
+  seat = 0,
+  url = AVATAR_URL,
+  focus = false,
+  onSelect,
+}: {
+  seat?: number
+  url?: string
+  /** Turn to face the camera — set while they are being spoken to. */
+  focus?: boolean
+  onSelect?: () => void
+}) {
   const spot = AVATAR_SEATS[seat] ?? AVATAR_SEATS[0]
+  const { vrm, checked } = useVRM(url)
+  useSeatedIdle(vrm, spot.facing, focus)
+
   if (!checked) return null
 
   return (
-    <group position={spot.position} rotation={[0, spot.facing, 0]}>
+    <group
+      position={spot.position}
+      rotation={[0, spot.facing, 0]}
+      onClick={
+        onSelect &&
+        ((e) => {
+          e.stopPropagation()
+          onSelect()
+        })
+      }
+      onPointerOver={
+        onSelect &&
+        ((e) => {
+          e.stopPropagation()
+          document.body.style.cursor = 'pointer'
+        })
+      }
+      onPointerOut={onSelect && (() => void (document.body.style.cursor = 'auto'))}
+    >
       {vrm ? <primitive object={vrm.scene} /> : <Placeholder />}
     </group>
   )

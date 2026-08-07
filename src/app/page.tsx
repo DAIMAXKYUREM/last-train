@@ -9,8 +9,20 @@ import { Panel } from '@/components/Panel'
 import { Stage } from '@/components/Stage'
 import { Loader } from '@/components/Loader'
 import { RadioPanel } from '@/components/RadioPanel'
+import { ChatPanel } from '@/components/ChatPanel'
 import { ALL_SECTIONS } from '@/lib/content'
 import { useRadio } from '@/lib/radio'
+import { useAgentChat } from '@/lib/useAgentChat'
+
+/**
+ * The passenger opposite. AvatarSample_C, whose licence requires credit — see
+ * the CREDITS entry in content.ts, which is an obligation rather than a nicety.
+ *
+ * ~11 MB, and most visitors never open the chat, so the path is only handed to
+ * the Avatar once someone actually starts a conversation. Until then the seat
+ * holds the cel-shaded stand-in, which is itself the click target.
+ */
+const AGENT_AVATAR = '/avatar-agent.vrm'
 
 // Kept out of the server bundle entirely — nothing in the 3D tree can render
 // without a DOM, and there is no reason to ship three.js to the server.
@@ -21,6 +33,7 @@ const Scene = dynamic(() => import('@/components/Scene').then((m) => m.Scene), {
 export default function Page() {
   const device = useDeviceTier()
   const radio = useRadio()
+  const chat = useAgentChat()
   const [activeId, setActiveId] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
 
@@ -59,6 +72,11 @@ export default function Page() {
             playing: radio.started,
             onOpen: () => radio.setOpen(true),
           }}
+          agent={{
+            url: chat.started ? AGENT_AVATAR : '',
+            focus: chat.open,
+            onSelect: () => chat.setOpen(true),
+          }}
         />
       </div>
 
@@ -69,6 +87,7 @@ export default function Page() {
       <Panel activeId={hasStage ? null : activeId} onClose={close} />
       <Stage activeId={activeId} onClose={close} />
       <RadioPanel radio={radio} />
+      <ChatPanel chat={chat} />
 
       <Loader ready={ready} />
     </>

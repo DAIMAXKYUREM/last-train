@@ -132,18 +132,27 @@ export type TvProps = {
   onOpen: () => void
 }
 
+export type AgentProps = {
+  url: string
+  /** Turns to face the camera while the conversation panel is open. */
+  focus: boolean
+  onSelect: () => void
+}
+
 export function Scene({
   tier,
   activeId,
   onSelect,
   onReady,
   tv,
+  agent,
 }: {
   tier: DeviceTier
   activeId: string | null
   onSelect: (id: string) => void
   onReady: () => void
   tv: TvProps
+  agent: AgentProps
 }) {
   const index = useMemo(
     () => (activeId ? ALL_SECTIONS.findIndex((s) => s.id === activeId) : -1),
@@ -196,6 +205,7 @@ export function Scene({
           <Props />
           <CarTV {...tv} />
           <Avatar />
+          <Avatar seat={1} url={agent.url} focus={agent.focus} onSelect={agent.onSelect} />
         </CarSway>
 
         <Preload all />
