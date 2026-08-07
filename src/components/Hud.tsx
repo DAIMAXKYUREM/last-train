@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ALL_SECTIONS, OWNER } from '@/lib/content'
 
 /**
@@ -20,8 +20,6 @@ export function Hud({
   dimmed: boolean
 }) {
   const [hintGone, setHintGone] = useState(false)
-  const [audioOn, setAudioOn] = useState(false)
-  const audioRef = useRef<HTMLAudioElement | null>(null)
 
   useEffect(() => {
     const t = setTimeout(() => setHintGone(true), 9000)
@@ -33,26 +31,6 @@ export function Hud({
     }
   }, [])
 
-  // Ambient loop is optional — the file may not exist, and autoplay is never
-  // attempted. Sound on a portfolio is a guest, not a host.
-  const toggleAudio = () => {
-    if (!audioRef.current) {
-      const el = new Audio('/ambience.mp3')
-      el.loop = true
-      el.volume = 0.35
-      audioRef.current = el
-    }
-    const el = audioRef.current
-    if (audioOn) {
-      el.pause()
-      setAudioOn(false)
-    } else {
-      el.play()
-        .then(() => setAudioOn(true))
-        .catch(() => setAudioOn(false))
-    }
-  }
-
   return (
     <div
       className={`pointer-events-none fixed inset-0 z-20 transition-opacity duration-500 ${
@@ -60,7 +38,7 @@ export function Hud({
       }`}
     >
       {/* Title block */}
-      <header className="absolute left-6 top-6 md:left-10 md:top-9">
+      <header className="absolute left-5 top-5 md:left-10 md:top-9">
         <p className="font-mono text-[10px] tracking-[0.34em] text-white/40">
           23:47 — 終電 / LAST TRAIN
         </p>
@@ -101,8 +79,10 @@ export function Hud({
         </ul>
       </nav>
 
-      {/* Mobile nav */}
-      <nav className="pointer-events-auto absolute inset-x-0 top-28 overflow-x-auto px-6 md:hidden">
+      {/* Mobile nav. Sits below the title block, which runs to roughly 100px
+          on a phone — anything higher and the chips collide with the role
+          line. */}
+      <nav className="pointer-events-auto absolute inset-x-0 top-[7.5rem] overflow-x-auto px-5 md:hidden">
         <ul className="flex gap-2 pb-2">
           {ALL_SECTIONS.map((s) => (
             <li key={s.id}>
@@ -130,14 +110,9 @@ export function Hud({
         [ DRAG TO LOOK · CLICK A POSTER TO READ ]
       </p>
 
-      {/* Bottom-right controls */}
-      <div className="pointer-events-auto absolute bottom-6 right-6 flex items-center gap-4 md:bottom-9 md:right-10">
-        <button
-          onClick={toggleAudio}
-          className="font-mono text-[10px] tracking-[0.2em] text-white/45 transition hover:text-white"
-        >
-          {audioOn ? '♪ AUDIO ON' : '🔇 AUDIO'}
-        </button>
+      {/* Bottom-right controls. Audio lives on the carriage TV now, so there is
+          no ambience toggle here competing with it. */}
+      <div className="pointer-events-auto absolute bottom-5 right-5 flex items-center gap-3 md:bottom-9 md:right-10 md:gap-4">
         {OWNER.resumeUrl && (
           <a
             href={OWNER.resumeUrl}

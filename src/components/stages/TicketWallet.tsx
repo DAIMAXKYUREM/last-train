@@ -79,20 +79,20 @@ export function TicketWallet({ section, onClose }: { section: Section; onClose: 
                 />
 
                 <div className="flex min-w-0 flex-1 flex-col p-5">
-                  <div className="grid grid-cols-[1fr_auto] gap-x-5 gap-y-3 font-mono text-[9.5px] tracking-[0.2em] text-[#8a8065]">
+                  <div className="grid grid-cols-1 gap-x-5 gap-y-3 font-mono text-[9.5px] tracking-[0.2em] text-[#8a8065] sm:grid-cols-[1fr_auto]">
                     <span>
                       FROM
                       <span className="mt-0.5 block text-[11px] leading-snug tracking-normal text-[#3b3527]">
                         {authors}
                       </span>
                     </span>
-                    <span className="text-right">
+                    <span className="sm:text-right">
                       DATE
                       <span className="mt-0.5 block whitespace-nowrap text-[11px] tracking-normal text-[#3b3527]">
                         {date}
                       </span>
                     </span>
-                    <span className="col-span-2">
+                    <span className="sm:col-span-2">
                       TO
                       <span className="mt-0.5 block text-[11px] tracking-normal text-[#3b3527]">
                         {venue}

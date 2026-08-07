@@ -1,7 +1,7 @@
 'use client'
 
 import { Suspense, useMemo, useRef, useState } from 'react'
-import { Canvas, useFrame } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Preload } from '@react-three/drei'
 import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing'
 import * as THREE from 'three'
@@ -25,6 +25,44 @@ import { MotionController } from './three/MotionController'
 
 /** `far` has to clear the backdrop plane 300 m out, not just the carriage. */
 const CAMERA = { position: HOME_VIEW.position, fov: 50, near: 0.1, far: 900 }
+
+const BASE_FOV = 50
+const DESIGN_ASPECT = 16 / 9
+
+/**
+ * Vertical FOV that preserves the horizontal one across aspect ratios.
+ *
+ * three's `fov` is vertical, so a portrait phone does not see a taller version
+ * of the desktop shot — it sees a much *narrower* one. At 9:16 the horizontal
+ * field collapses to roughly a third of what the scene was composed for, which
+ * turns the carriage into a sliver. Widening the vertical FOV on tall screens
+ * keeps the same width of car in frame.
+ */
+function fovFor(aspect: number): number {
+  if (aspect >= DESIGN_ASPECT) return BASE_FOV
+  const hHalf = Math.atan(Math.tan((BASE_FOV * Math.PI) / 360) * DESIGN_ASPECT)
+  const v = (2 * Math.atan(Math.tan(hHalf) / aspect) * 180) / Math.PI
+  // Capped: past ~86° the perspective distortion at the frame edges is worse
+  // than the cropping it is fixing.
+  return Math.min(v, 86)
+}
+
+function ResponsiveFov() {
+  const camera = useThree((s) => s.camera)
+  const size = useThree((s) => s.size)
+
+  useFrame(() => {
+    const want = fovFor(size.width / Math.max(1, size.height))
+    if (Math.abs((camera as THREE.PerspectiveCamera).fov - want) < 0.05) return
+    // `Object.assign` rather than `camera.fov = …`: the compiler's immutability
+    // rule rejects direct property assignment on a hook value, and three
+    // exposes no setter for this.
+    Object.assign(camera, { fov: want })
+    camera.updateProjectionMatrix()
+  })
+
+  return null
+}
 
 const LAMP_BASE = new THREE.Color('#fff2d6')
 
@@ -164,6 +202,7 @@ export function Scene({
       </Suspense>
 
       <CameraRig view={view} />
+      <ResponsiveFov />
       <FirstFrame onReady={onReady} />
 
       {!lite && (

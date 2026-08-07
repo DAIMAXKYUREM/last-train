@@ -21,7 +21,7 @@ export function RadioPanel({ radio }: { radio: Radio }) {
   if (!radio.url) {
     if (!radio.open) return null
     return (
-      <div className="pointer-events-auto fixed bottom-24 right-6 z-30 w-[21rem] overflow-hidden rounded-xl border border-white/12 bg-[#0d121c]/92 backdrop-blur-xl md:bottom-28 md:right-10">
+      <div className="pointer-events-auto fixed bottom-24 left-4 right-4 z-30 overflow-hidden rounded-xl border border-white/12 bg-[#0d121c]/92 backdrop-blur-xl md:bottom-28 md:left-auto md:right-10 md:w-[21rem]">
         <Header radio={radio} />
         <div className="px-4 py-4">
           <p className="text-[13.5px] leading-relaxed text-white/60">
@@ -40,7 +40,7 @@ export function RadioPanel({ radio }: { radio: Radio }) {
       {radio.started && (
         <div
           aria-hidden={!radio.open}
-          className={`fixed bottom-24 right-6 z-30 w-[21rem] overflow-hidden rounded-xl border border-white/12 bg-[#0d121c]/92 backdrop-blur-xl transition-opacity duration-300 md:bottom-28 md:right-10 ${
+          className={`fixed bottom-24 left-4 right-4 z-30 overflow-hidden rounded-xl border border-white/12 bg-[#0d121c]/92 backdrop-blur-xl transition-opacity duration-300 md:bottom-28 md:left-auto md:right-10 md:w-[21rem] ${
             radio.open ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
           }`}
         >

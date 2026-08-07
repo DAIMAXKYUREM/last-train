@@ -47,7 +47,9 @@ export function SplitFlap({ section, onClose }: { section: Section; onClose: () 
         </header>
 
         {/* Column header, as on a departures board */}
-        <div className="mt-8 grid grid-cols-[9rem_1fr] gap-4 border-b border-[#f2b544]/15 pb-2 font-mono text-[10px] tracking-[0.24em] text-[#f2b544]/45 md:grid-cols-[13rem_1fr]">
+        {/* Column headers only make sense once there are columns — on a phone
+            the rows stack, so the labels would be describing nothing. */}
+        <div className="mt-8 hidden grid-cols-[13rem_1fr] gap-4 border-b border-[#f2b544]/15 pb-2 font-mono text-[10px] tracking-[0.24em] text-[#f2b544]/45 md:grid">
           <span>CATEGORY</span>
           <span>STACK</span>
         </div>
@@ -56,7 +58,7 @@ export function SplitFlap({ section, onClose }: { section: Section; onClose: () 
           {rows.map((r, row) => (
             <div
               key={r.title}
-              className="grid grid-cols-[9rem_1fr] items-start gap-4 md:grid-cols-[13rem_1fr]"
+              className="grid grid-cols-1 items-start gap-2 md:grid-cols-[13rem_1fr] md:gap-4"
             >
               <p
                 className="flap font-mono text-[12px] uppercase leading-snug tracking-[0.14em] text-[#f2b544]/80"

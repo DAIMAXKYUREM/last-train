@@ -154,8 +154,25 @@ export function ProjectsLCD({ section, onClose }: { section: Section; onClose: (
                 </a>
               )}
 
+              {/* Mobile-only jump dots. The project list lives in the left
+                  screen, which is hidden below md — without these there is no
+                  way to reach a specific project on a phone. */}
+              <div className="mt-7 flex gap-2 md:hidden">
+                {section.entries.map((_, i) => (
+                  <button
+                    key={i}
+                    onClick={() => go(i)}
+                    aria-label={`Project ${i + 1}`}
+                    className="h-2.5 flex-1 rounded-full transition"
+                    style={{
+                      backgroundColor: i === index ? accent : 'rgba(255,255,255,0.18)',
+                    }}
+                  />
+                ))}
+              </div>
+
               {/* Manual paging */}
-              <div className="mt-8 flex items-center gap-3 md:absolute md:bottom-9 md:right-9 md:mt-0">
+              <div className="mt-5 flex items-center gap-3 md:absolute md:bottom-9 md:right-9 md:mt-0">
                 <button
                   onClick={() => go(index - 1)}
                   aria-label="Previous project"
