@@ -1,43 +1,33 @@
 import type { Metadata, Viewport } from 'next'
-import { Zen_Kaku_Gothic_New, JetBrains_Mono, Caveat } from 'next/font/google'
+import { JetBrains_Mono, Saira } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import './globals.css'
 import { OWNER } from '@/lib/content'
 
-/**
- * Latin subset only. Zen Kaku Gothic New ships full Japanese coverage, which
- * is megabytes; the handful of kana on this site fall back to the system
- * Japanese face instead, which every OS has and which costs nothing.
- */
-const display = Zen_Kaku_Gothic_New({
-  variable: '--font-display',
-  subsets: ['latin'],
-  weight: ['400', '700', '900'],
-  display: 'swap',
-})
-
+/** Only the music and chat panels use this, so it waits until one opens. */
 const mono = JetBrains_Mono({
   variable: '--font-mono',
   subsets: ['latin'],
   weight: ['400', '500'],
   display: 'swap',
+  preload: false,
 })
 
-/** Margin notes on the bespoke section stages. */
-const hand = Caveat({
-  variable: '--font-hand',
+/** The city: wayfinding, building signs and the interface over them. */
+const cityFace = Saira({
+  variable: '--font-city',
   subsets: ['latin'],
-  weight: ['500', '700'],
+  axes: ['wdth'],
   display: 'swap',
 })
 
 export const metadata: Metadata = {
   title: `${OWNER.name} — ${OWNER.role}`,
   description:
-    'An interactive night train. Six posters in the overhead rack; each one opens something I have built.',
+    'Step off the last train into a rain-soaked city where every building is a piece of my work in machine learning. Walk it, ride it, or read the plain page.',
   openGraph: {
     title: `${OWNER.name} — ${OWNER.role}`,
-    description: 'An interactive night train carriage. Drag to look, click a poster to read.',
+    description: 'A walkable night city. Every building is something I have built or published.',
     type: 'website',
   },
 }
@@ -51,7 +41,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html
       lang="en"
-      className={`${display.variable} ${mono.variable} ${hand.variable} h-full antialiased`}
+      className={`${mono.variable} ${cityFace.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-[#0d121c] text-white">
         {children}

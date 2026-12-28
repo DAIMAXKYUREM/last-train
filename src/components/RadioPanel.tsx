@@ -16,13 +16,13 @@ import type { Radio } from '@/lib/radio'
  * It also lives bottom-right rather than bottom-left, clear of the section nav
  * running down the left edge, and lifted above the HUD's own button row.
  */
-export function RadioPanel({ radio }: { radio: Radio }) {
+export function RadioPanel({ radio, title = '車内テレビ · TV' }: { radio: Radio; title?: string }) {
   // Nothing configured — only surface the setup note, and only when asked.
   if (!radio.url) {
     if (!radio.open) return null
     return (
       <div className="pointer-events-auto fixed bottom-24 left-4 right-4 z-30 overflow-hidden rounded-xl border border-white/12 bg-[#0d121c]/92 backdrop-blur-xl md:bottom-28 md:left-auto md:right-10 md:w-[21rem]">
-        <Header radio={radio} />
+        <Header radio={radio} title={title} />
         <div className="px-4 py-4">
           <p className="text-[13.5px] leading-relaxed text-white/60">
             No signal. Open a playlist in Spotify, hit{' '}
@@ -44,7 +44,7 @@ export function RadioPanel({ radio }: { radio: Radio }) {
             radio.open ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
           }`}
         >
-          <Header radio={radio} />
+          <Header radio={radio} title={title} />
           <iframe
             src={radio.url}
             title="Carriage playlist"
@@ -70,10 +70,10 @@ export function RadioPanel({ radio }: { radio: Radio }) {
   )
 }
 
-function Header({ radio }: { radio: Radio }) {
+function Header({ radio, title }: { radio: Radio; title: string }) {
   return (
     <div className="flex items-center justify-between border-b border-white/8 px-4 py-2.5">
-      <p className="font-mono text-[10px] tracking-[0.24em] text-white/45">車内テレビ · TV</p>
+      <p className="font-mono text-[10px] tracking-[0.24em] text-white/45">{title}</p>
       <button
         onClick={() => radio.setOpen(false)}
         aria-label="Hide player"

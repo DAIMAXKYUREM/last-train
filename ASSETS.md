@@ -6,37 +6,56 @@ attribution it requires. **Do not remove an entry from
 entries are the licence obligation, and they are what the Credits poster
 renders.
 
-Verified by direct fetch on 2026-08-07.
+The train's candidates were verified by direct fetch on 2026-08-07; the city's
+assets in December 2026.
 
 ---
 
 ## Currently shipped
 
-Nothing yet. The scene as committed is **100% procedural** — the car, seats,
-straps, poles, poster frames, city, and all motion are generated in code. That
-is a deliberate position, not a placeholder: it keeps the payload tiny and
-sidesteps licensing entirely. Add downloaded models only where they beat what
-the primitives already do.
+### The city (`/`)
 
-Two VRM avatars ship:
+Buildings, streets, towers, flying cars, the maglev, crates, cones and the
+drone are generated in code. These are downloaded:
+
+| File | Origin | Licence |
+|---|---|---|
+| `public/city/car.glb` | [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), Eric Chadwick, Darmstadt Graphics Group | **CC BY 4.0, credit required.** Compressed and repainted; licence plate, engine and pedals removed. |
+| `public/city/avatar.vrm` | **AvatarSample_C**, pixiv VRoid Project | VRoid sample model terms, see below |
+| `public/city/tree.glb`, `fern.glb` | [Poly Haven](https://polyhaven.com): Pachira aquatica 01, Anthurium botany 01 | CC0 |
+| `public/city/{asphalt,paving,panel,concrete}_*.webp`, `sky.webp` | [Poly Haven](https://polyhaven.com) | CC0 |
+
+The credit for the car lives in `ASSET_CREDITS` in `src/lib/resume.ts` and is
+shown in the map and on `/read`. Keep it while the car ships.
+
+Physics is [Rapier](https://rapier.rs) (`@dimforge/rapier3d`, Apache-2.0).
+
+### The train (`/train`)
+
+The carriage and its city are procedural. The passenger is the city's
+`avatar.vrm`. Two more avatars stay in the repository but no page loads them,
+so `.vercelignore` keeps them off the site:
 
 | File | Origin | Licence |
 |---|---|---|
 | `public/avatar.vrm` | Authored by the site owner in VRoid Studio | Owner's own work |
-| `public/avatar-agent.vrm` | **AvatarSample_C** — the passenger opposite | Supplied permitting redistribution and modification, **credit required** |
+| `public/avatar-agent.vrm` | **AvatarSample_C**, pixiv VRoid Project | VRoid sample model terms, see below |
 
-The agent avatar's embedded metadata sets `creditNotation: required`, so the
-`CREDITS` entry naming it in `src/lib/content.ts` is a licence obligation, not
-decoration. Do not remove it while the model is in use.
+### AvatarSample_C
 
-Worth knowing: `AvatarSample_C` is the stock VRM sample model, widely
-recognisable to anyone who has worked with three-vrm or VRoid. A character
-authored specifically for this site would read as more deliberate, and would
-remove the attribution requirement entirely.
+It is one of pixiv's stock sample models.
+[Their terms](https://vroid.pixiv.help/hc/en-us/articles/4402394424089) let
+anyone use, edit and redistribute it, commercially or not, with no credit
+required. Two limits: do not charge for the model itself, and do not relabel it
+as CC0. The site credits it anyway. (An earlier version of this file said credit
+was obligatory, going by a field in the file's metadata.)
+
+The model is widely recognisable. A character authored for this site would read
+as more deliberate.
 
 ---
 
-## Cleared for use — drop in when wanted
+## Cleared for use in the train — drop in when wanted
 
 ### Car interior
 
@@ -70,7 +89,7 @@ serves a one-click GLTF bundle, the author's own site only offers FBX/OBJ.
 | [V3B4's 京阪3300形 Keihan set](https://sketchfab.com/3d-models/33001-d24f0d71afa444c18b85e3a8e3b0e182) | **CC BY-NC.** Geometrically ideal, but a portfolio exists to attract work — calling it non-commercial is a stretch not worth resting the whole site on. |
 | [Urban Study #004: HK MTR interior](https://sketchfab.com/3d-models/urban-study-004-hong-kong-mtr-train-interior-5d8c18bbd81c48489c1d3a89408c6109) | Raw photogrammetry: noisy non-manifold mesh with baked lighting. Cel shading amplifies both. Reference only. Also tagged `noai`. |
 | **Anything from BOOTH.pm** | See below. |
-| **Poly Haven models** | CC0, but photoreal PBR scans with detailed normal/roughness maps. Fights the cel shader. *(Their HDRIs are still fine — lighting, not surface detail.)* |
+| **Poly Haven models, in the train** | CC0, but photoreal PBR scans fight the cel shader. The city is physically based, and uses them. |
 | **Quixel Megascans** | The free-for-everyone window closed at the end of 2024. Any tutorial saying otherwise is stale. |
 | **KayKit** | Free packs are fantasy/medieval; CC0 claim not verifiable on the itch.io listing. |
 | **Quaternius Modular Train Pack** | Misleading name — exteriors only. No interior, seats, or poles. |
@@ -127,8 +146,9 @@ Use BOOTH for reference. If a paid interior with legible terms is wanted,
 
 | Font | Source | Licence |
 |---|---|---|
+| Saira | Google Fonts via `next/font` | SIL Open Font License 1.1 |
 | Zen Kaku Gothic New | Google Fonts via `next/font` | SIL Open Font License 1.1 |
 | JetBrains Mono | Google Fonts via `next/font` | SIL Open Font License 1.1 |
 
-Both are self-hosted at build time by `next/font` — no runtime request to
+All are self-hosted at build time by `next/font` — no runtime request to
 Google, and nothing to attribute in the UI.

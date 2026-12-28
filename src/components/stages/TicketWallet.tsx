@@ -45,7 +45,7 @@ export function TicketWallet({ section, onClose }: { section: Section; onClose: 
             </h2>
           </div>
           <p className="mt-2.5 font-[family-name:var(--font-hand)] text-[18px] text-[#e0a44a] md:mt-0 md:text-[21px]">
-            two journeys, both peer-reviewed
+            {section.entries.length} journeys so far
           </p>
         </header>
 

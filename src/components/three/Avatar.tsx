@@ -5,6 +5,7 @@ import { useFrame } from '@react-three/fiber'
 import { Outlines } from '@react-three/drei'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { VRM, VRMLoaderPlugin, VRMUtils, type VRMHumanBoneName } from '@pixiv/three-vrm'
 import { PALETTE, toonMat, SWAY } from '@/lib/toon'
 import { AVATAR_SEATS } from '@/lib/layout'
@@ -76,6 +77,7 @@ function useVRM(url: string) {
         }
 
         const loader = new GLTFLoader()
+        loader.setMeshoptDecoder(MeshoptDecoder)
         loader.register((parser) => new VRMLoaderPlugin(parser))
         const gltf = await loader.loadAsync(url)
         const model = gltf.userData.vrm as VRM | undefined
