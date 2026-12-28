@@ -20,7 +20,7 @@ const OPENER: Turn = {
  * behind it. The route trims the history to a fixed window, so this cannot grow
  * into an expensive request no matter how long someone talks.
  */
-export function useAgentChat() {
+export function useAgentChat(opener: string = OPENER.text) {
   const [open, setOpenState] = useState(false)
   /**
    * Latches on the first open and never clears. The agent's VRM is ~11 MB and
@@ -35,7 +35,7 @@ export function useAgentChat() {
     if (v) setStarted(true)
   }, [])
 
-  const [turns, setTurns] = useState<Turn[]>([OPENER])
+  const [turns, setTurns] = useState<Turn[]>(() => [{ role: 'model', text: opener }])
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -71,9 +71,9 @@ export function useAgentChat() {
   )
 
   const reset = useCallback(() => {
-    setTurns([OPENER])
+    setTurns([{ role: 'model', text: opener }])
     setError(null)
-  }, [])
+  }, [opener])
 
   return { open, setOpen, started, turns, pending, error, send, reset }
 }

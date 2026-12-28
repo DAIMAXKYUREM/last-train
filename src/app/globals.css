@@ -4,13 +4,14 @@
   --font-sans: var(--font-display);
   --font-mono: var(--font-mono);
   --font-hand: var(--font-hand);
+  --font-city: var(--font-city);
 }
 
 html,
 body {
   background: #0d121c;
   color: #ffffff;
-  font-family: var(--font-display), system-ui, sans-serif;
+  font-family: var(--font-city), system-ui, sans-serif;
   /* Stop the rubber-band bounce revealing white behind the canvas on iOS. */
   overscroll-behavior: none;
 }
@@ -90,6 +91,32 @@ canvas {
   .flap {
     animation: none;
   }
+}
+
+/* The city's interface: signs switch on, sheets slide in from the kerb. */
+@keyframes sign-on {
+  0% { opacity: 0; }
+  18% { opacity: 0.75; }
+  26% { opacity: 0.2; }
+  42%, 100% { opacity: 1; }
+}
+@keyframes sheet-in {
+  from { opacity: 0; transform: translate(var(--from-x, 0), var(--from-y, 0)); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes place-name {
+  0% { opacity: 0; transform: translateY(8px); }
+  12%, 72% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: none; }
+}
+.sign-on { animation: sign-on 620ms steps(24) backwards; }
+.sheet-in { --from-y: 28px; animation: sheet-in 340ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+@media (min-width: 768px) { .sheet-in-side { --from-x: 36px; --from-y: 0; } }
+.place-name { animation: place-name 3.4s ease both; }
+
+@keyframes game-timer {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
 }
 
 /* Slim scrollbar for the reading panel and the 2D page. */

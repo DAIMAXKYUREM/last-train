@@ -33,7 +33,6 @@ export function TicketMachine({ section, onClose }: { section: Section; onClose:
     },
     { label: 'GITHUB', ja: 'コード', value: 'DAIMAXKYUREM', href: OWNER.github, fare: '¥ 0' },
     { label: 'LINKEDIN', ja: '職歴', value: 'shreyas-changder', href: OWNER.linkedin, fare: '¥ 0' },
-    { label: 'LEETCODE', ja: '演習', value: 'evildeity', href: OWNER.leetcode, fare: '¥ 0' },
     { label: 'RÉSUMÉ', ja: '履歴書', value: 'PDF · one page', href: OWNER.resumeUrl, fare: '¥ 0' },
   ].filter((f) => Boolean(f.href))
 

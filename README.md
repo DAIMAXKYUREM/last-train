@@ -1,15 +1,66 @@
-# The Last Train — 23:47
+# Shreyas Changder: a portfolio you can walk around
 
-An interactive portfolio set in a Japanese commuter carriage at night. Drag to
-look around; click a poster in the overhead rack to read a section.
+You step off the last train into a wet, blue-hour city of the future. Each
+building holds one part of the résumé. Walk, take the hoverboard, or drive; four
+small games come from the research.
 
-Next.js · React Three Fiber · cel shading · VRM avatar.
+| Route | What it is |
+|---|---|
+| `/` | The city |
+| `/read` | The same content as a plain page. Also what you get without WebGL 2 |
+| `/train` | The earlier portfolio, a cel-shaded night train |
 
 ```bash
+npm install
 npm run dev
 ```
 
+The guide you can talk to needs `GEMINI_API_KEY` in `.env.local`, and in the
+project settings on Vercel.
+
+## Editing
+
+**`src/lib/resume.ts`** holds everything the city, `/read` and the guide say.
+**`src/city/places.ts`** says where each building stands.
+The train reads `src/lib/content.ts`.
+
+## How the city works
+
+`src/city/` is a plain three.js engine; React (`src/components/city/`) draws only
+the interface. They talk through `src/city/store.ts`, and per-frame values go
+through `City.frame` so nothing re-renders 60 times a second.
+
+| File in `src/city/gl/` | What it does |
+|---|---|
+| `ground.ts` | Wet streets: planar reflection, blurred by roughness and broken by ripples |
+| `pbr.ts`, `lightmap.ts`, `fog.ts` | Shared surfaces, baked street light, height fog that scatters toward the sunset |
+| `landmarks.ts`, `towers.ts`, `street.ts` | The buildings |
+| `boids.ts` | Flying cars. Each steers by its neighbours; the traffic is what comes out |
+| `dust.ts` | Particles integrated on the GPU: wind, gravity, wakes, shockwaves, the reactor's pull |
+| `physics.ts` | Rigid bodies (Rapier): crates, cones, orbs |
+| `car.ts`, `player.ts` | Driving and walking, both with real momentum |
+| `scatter.ts` | Instancing with culling and level of detail per copy |
+| `still.ts` | Merges everything that never moves into one mesh per surface |
+
+**If you add to it, watch draw calls, not triangles.** The frame is limited by
+how many things the CPU has to submit. Reuse the surfaces in `pbr.ts`, build
+with `Batch`, and put anything repeated through `Scatter`.
+
+**Never change how many lights are in the scene.** Every material is compiled
+for an exact count, so hiding an object that carries a light rebuilds them all.
+Dim it instead. This once added ten seconds to a first visit.
+
+Quality picks itself (high, medium, low) and adjusts as it runs. It can be
+changed in the map.
+
+## Deploy
+
+Push to GitHub; Vercel builds `master` with no configuration. If a build fails
+on a Google font, the build cache is stale: redeploy without it.
+
 ---
+
+# The train (`/train`)
 
 ## The one file you'll actually edit
 
@@ -87,8 +138,3 @@ the same apparent rate no matter what speeds you give them.
 `prefers-reduced-motion`, no WebGL, or a weak device drops to `Fallback2D` — a
 flat page reading the same content. Low-power devices that *can* run WebGL get
 a `lite` tier: reduced pixel ratio, no post-processing.
-
-## Deploy
-
-Push to GitHub, then import at [vercel.com/new](https://vercel.com/new). Zero
-config — it's a stock Next.js app. Every push to `main` redeploys.

@@ -1,0 +1,72 @@
+import * as THREE from 'three'
+import { SUN_DIR } from './shared'
+
+/**
+ * Atmosphere.
+ *
+ * three's fog is a flat colour by camera depth. This replaces it, for every
+ * material at once, with fog that pools at street level and thins with height
+ * (integrated along the view ray, so tower tops stay crisp above it), and that
+ * scatters warm toward the sunset and cool away from it.
+ *
+ * It works by swapping the shared shader chunks, so it must run before any
+ * material compiles.
+ */
+
+const v3 = (v: THREE.Vector3) => `vec3(${v.x.toFixed(4)}, ${v.y.toFixed(4)}, ${v.z.toFixed(4)})`
+
+export const FOG_GLSL = /* glsl */ `
+  vec3 citySky(vec3 rd) {
+    float s = max(dot(normalize(vec3(rd.x, 0.0, rd.z) + 1e-5), normalize(vec3(${SUN_DIR.x.toFixed(4)}, 0.0, ${SUN_DIR.z.toFixed(4)}))), 0.0);
+    vec3 cool = vec3(0.036, 0.052, 0.098);
+    vec3 mauve = vec3(0.115, 0.088, 0.155);
+    vec3 ember = vec3(0.62, 0.285, 0.165);
+    vec3 c = mix(cool, mauve, smoothstep(0.0, 0.75, s));
+    return mix(c, ember, pow(s, 7.0) * 0.72);
+  }
+  vec4 cityFog(vec3 world, vec3 cam) {
+    vec3 d = world - cam;
+    float t = length(d);
+    vec3 rd = d / max(t, 1e-4);
+    const float density = 0.0052;
+    const float falloff = 0.021;
+    float ky = falloff * rd.y;
+    float k = abs(ky) < 1e-4 ? t : (1.0 - exp(-ky * t)) / ky;
+    float a = 1.0 - exp(-density * exp(-falloff * max(cam.y, 0.0)) * k);
+    return vec4(citySky(rd), clamp(a, 0.0, 0.985));
+  }
+`
+
+let installed = false
+
+export function installFog() {
+  if (installed) return
+  installed = true
+  THREE.ShaderChunk.fog_pars_vertex = /* glsl */ `
+    #ifdef USE_FOG
+      varying vec3 vFogWorld;
+    #endif`
+  THREE.ShaderChunk.fog_vertex = /* glsl */ `
+    #ifdef USE_FOG
+      vFogWorld = (inverse(viewMatrix) * mvPosition).xyz;
+    #endif`
+  THREE.ShaderChunk.fog_pars_fragment = /* glsl */ `
+    #ifdef USE_FOG
+      uniform vec3 fogColor;
+      varying vec3 vFogWorld;
+      #ifdef FOG_EXP2
+        uniform float fogDensity;
+      #else
+        uniform float fogNear;
+        uniform float fogFar;
+      #endif
+      ${FOG_GLSL}
+    #endif`
+  THREE.ShaderChunk.fog_fragment = /* glsl */ `
+    #ifdef USE_FOG
+      vec4 cityFogV = cityFog(vFogWorld, cameraPosition);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, cityFogV.rgb, cityFogV.a);
+    #endif`
+}
+
+export const SUN_GLSL = v3(SUN_DIR)
