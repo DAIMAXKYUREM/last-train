@@ -131,7 +131,7 @@ function Hints() {
     ? [[['W', 'S'], 'forward and back'], [['A', 'D'], 'turn'], [['Space'], 'climb'], [['Shift'], 'descend'], [['F'], 'shockwave'], [['R'], 'land']]
     : driving
     ? [[['W', 'S'], 'drive and reverse'], [['A', 'D'], 'steer'], [['Space'], 'handbrake'], [['F'], 'shockwave'], [['R'], 'take off'], [['E'], 'get out']]
-    : [[['W', 'A', 'S', 'D'], board ? 'ride' : 'walk'], [['Shift'], board ? 'step off the board' : 'hoverboard'], [['Space'], 'jump'], [['F'], 'shockwave'], [['E'], 'read, play, drive']]
+    : [[['W', 'A', 'S', 'D'], board ? 'ride' : 'walk'], [['Shift'], board ? 'get off the bike' : 'hoverbike'], [['Space'], 'jump'], [['F'], 'shockwave'], [['E'], 'read, play, drive']]
   return (
     <dl className={`absolute bottom-5 right-6 hidden space-y-1.5 text-[14px] text-[#dde2ea] [@media(pointer:fine)]:block ${SHADOW}`}>
       {rows.map(([keys, what]) => (

@@ -121,7 +121,7 @@ export function buildStreet(mats: Mats, models: { tree: GLTF | null; fern: GLTF 
     if (!free(x, z, 2.4) || pots.some((p) => Math.hypot(p.x - x, p.z - z) < 8.2)) continue
     const s = 0.95 + r() * 0.35
     pots.push({ x, z, s, rot: r() * 6 })
-    // As wide as the planter really is, and too tall to clear even on the board: there is a tree in it.
+    // As wide as the planter really is, and too tall to clear even on the bike: there is a tree in it.
     colliders.push({ t: 'circle', x, z, r: 1.7 * s, h: 1.5 })
     lights.push({ x, z, h: 1.8, color: new THREE.Color('#ffc78e'), power: 3.6 })
   }

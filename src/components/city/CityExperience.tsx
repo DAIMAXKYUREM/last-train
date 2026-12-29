@@ -73,6 +73,13 @@ function Walk({ phone }: { phone: boolean | null }) {
     }
   }, [phone])
 
+  // Coming back off the old train: you are already on the platform, so no opening screen.
+  useEffect(() => {
+    if (phase !== 'intro' || window.location.hash !== '#platform') return
+    window.history.replaceState(null, '', window.location.pathname)
+    engine?.begin()
+  }, [phase, engine])
+
   useEffect(() => {
     if (!sound || !engine) return
     const s = new Sound()

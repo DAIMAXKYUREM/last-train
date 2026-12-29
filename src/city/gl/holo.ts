@@ -15,6 +15,9 @@ export async function loadSignFont() {
   }
 }
 
+/** For text drawn elsewhere. Settled once loadSignFont has run. */
+export const signFont = () => family
+
 export type Line = { text: string; size: number; weight?: number; color?: string; gap?: number; track?: number }
 
 export function wrap(ctx: CanvasRenderingContext2D, text: string, width: number) {

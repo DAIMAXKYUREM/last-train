@@ -9,7 +9,7 @@ import { glow } from './shared'
 
 /**
  * Night Courier: carry the camera-ready paper round the city to the Archive
- * before submissions close. A time trial on the hoverboard.
+ * before submissions close. A time trial on the hoverbike.
  */
 
 const deg = (d: number, r = RING.r): [number, number] => [Math.cos((d * Math.PI) / 180) * r, Math.sin((d * Math.PI) / 180) * r]

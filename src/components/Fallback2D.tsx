@@ -50,6 +50,13 @@ export function Fallback2D() {
           </p>
 
           <div className="mt-7 flex flex-wrap items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+            <a
+              href="/"
+              className="rounded-full bg-[#ffb35c] px-4 py-2 font-mono text-[11px] font-bold tracking-[0.12em] text-[#1a1206]"
+            >
+              ← STEP OFF
+            </a>
             <a
               href={`mailto:${OWNER.email}`}
               className="rounded-full border border-white/25 px-4 py-2 font-mono text-[10px] tracking-[0.2em] transition hover:border-white/60"

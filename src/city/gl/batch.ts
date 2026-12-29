@@ -235,3 +235,32 @@ export function shell(fn: (u: number, v: number, out: THREE.Vector3) => void, su
   out.computeVertexNormals()
   return out
 }
+
+/** A closed skin through a row of rounded-rectangle sections: z, half width, half height, centre y, roundness. */
+export function loft(rows: [number, number, number, number, number][], along: number, round: number) {
+  const curve = (k: number) => new THREE.CatmullRomCurve3(rows.map((r) => new THREE.Vector3(r[k], 0, 0)), false, 'catmullrom', 0.5)
+  const c = [0, 1, 2, 3, 4].map(curve)
+  const pos: number[] = []
+  const idx: number[] = []
+  const at = (k: number, t: number) => c[k].getPoint(t).x
+  for (let i = 0; i <= along; i++) {
+    const t = i / along
+    const [z, w, h, y, n] = [0, 1, 2, 3, 4].map((k) => at(k, t))
+    for (let j = 0; j < round; j++) {
+      const a = (j / round) * Math.PI * 2
+      const e = 2 / Math.max(1.6, n)
+      pos.push(Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** e * Math.max(0, w), y + Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** e * Math.max(0, h), z)
+    }
+  }
+  for (let i = 0; i < along; i++)
+    for (let j = 0; j < round; j++) {
+      const a = i * round + j
+      const b = i * round + ((j + 1) % round)
+      idx.push(a, b, a + round, b, b + round, a + round)
+    }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  return g
+}

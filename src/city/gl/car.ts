@@ -28,7 +28,18 @@ const BASE = 2.8
 type Part = { geo: THREE.BufferGeometry; mat: THREE.MeshPhysicalMaterial }
 type WheelParts = { at: THREE.Vector3; front: boolean; spin: Part[]; still: Part[] }
 
-export type Kit = { body: Part[]; wheels: WheelParts[] }
+export type Kit = {
+  body: Part[]
+  wheels: WheelParts[]
+  /** How much higher the driver sits than in the model. */
+  seat?: number
+  /** Height of the roof, for anything that might go over or be hidden by it. */
+  tall?: number
+  /** Few enough triangles to be drawn whole at any distance. */
+  simple?: boolean
+  /** What the prompt says beside it. */
+  label?: string
+}
 
 /** Sort the model into a body and four wheels, once, for every car to share. */
 export function readCar(gltf: GLTF): Kit {
@@ -158,17 +169,22 @@ function silhouettes(kit: Kit) {
     for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, p.geo.attributes[k].clone())
     g.setIndex(p.geo.index!.clone())
     if (at) g.translate(at.x, at.y, at.z)
-    const lit = p.mat.emissive.r + p.mat.emissive.g + p.mat.emissive.b > 1
-    const c = lit ? p.mat.emissive : p.mat.color.clone().multiplyScalar(p.mat.map ? 0.5 : 1)
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).map((_, i) => [c.r, c.g, c.b][i % 3]), 3))
+    const painted = p.geo.attributes.color
+    const lit = 'isMeshBasicMaterial' in p.mat || p.mat.emissive.r + p.mat.emissive.g + p.mat.emissive.b > 1
+    if (painted && p.mat.vertexColors) g.setAttribute('color', painted.clone())
+    else {
+      const c = lit ? p.mat.emissive : p.mat.color.clone().multiplyScalar(p.mat.map ? 0.5 : 1)
+      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).map((_, i) => [c.r, c.g, c.b][i % 3]), 3))
+    }
     bins[lit ? 'lamps' : /paint 1/i.test(p.mat.name) ? 'paint' : 'trim'].push(g)
-    if (!p.mat.transparent) every.push(g)
+    // A drawn car is lined on the inside. The lining would only shade the paint just outside it.
+    if (!p.mat.transparent && (at || p.mat.name !== 'Soft')) every.push(g)
   }
   kit.body.forEach((p) => put(p))
   kit.wheels.forEach((w) => [...w.spin, ...w.still].forEach((p) => put(p, w.at)))
   const join = (l: THREE.BufferGeometry[], keep: number, error: number) => {
     const g = l.length ? mergeGeometries(l) : null
-    return g && simplify(g, keep, error)
+    return g && (kit.simple ? g : simplify(g, keep, error))
   }
   return { paint: join(bins.paint, 0.14, 0.02), trim: join(bins.trim, 0.12, 0.03), lamps: join(bins.lamps, 0.3, 0.02), all: join(every, 0.25, 0.006)! }
 }
@@ -307,6 +323,8 @@ export class Car {
   slip = 0
   readonly zone: Zone
   readonly collider: Extract<Collider, { t: 'box' }>
+  readonly seat: number
+  readonly tall: number
   private hubs: { turn: THREE.Group; spin: THREE.Group; front: boolean; at: THREE.Vector3 }[] = []
   private roll = 0
   private pitch = 0
@@ -333,6 +351,8 @@ export class Car {
     kit: Kit,
     private fleet: Fleet,
     readonly id: number,
+    /** Its place in the fleet, which holds only cars of the same make. */
+    private row: number,
     x: number,
     z: number,
     yaw: number,
@@ -342,7 +362,7 @@ export class Car {
     this.home = { x, z, yaw }
     this.pos.set(x, 0, z)
     this.yaw = yaw
-    this.tail = (fleet.tails[id]?.material as THREE.MeshPhysicalMaterial) ?? null
+    this.tail = (fleet.tails[row]?.material as THREE.MeshPhysicalMaterial) ?? null
     this.group.add(this.body)
     for (const w of kit.wheels) {
       const turn = new THREE.Group()
@@ -352,8 +372,10 @@ export class Car {
       this.group.add(turn)
       this.hubs.push({ turn, spin, front: w.front, at: w.at })
     }
-    this.zone = { id: `car-${id}`, x, z, r: 2.9, label: 'Drive', kind: 'car', target: String(id) }
-    this.collider = { t: 'box', x, z, hw: 1.08, hd: 2.15, rot: yaw, h: 1.3 }
+    this.zone = { id: `car-${id}`, x, z, r: 2.9, label: kit.label ?? 'Drive', kind: 'car', target: String(id) }
+    this.collider = { t: 'box', x, z, hw: 1.08, hd: 2.15, rot: yaw, h: kit.tall ?? 1.3 }
+    this.tall = this.collider.h
+    this.seat = kit.seat ?? 0
     this.sync()
   }
 
@@ -631,7 +653,10 @@ export class Car {
   private collide() {
     const s = Math.sin(this.yaw)
     const c = Math.cos(this.yaw)
-    for (const [lx, lz, R] of BODY) {
+    // Hovering, its roof is at a height where things lean out past their own feet.
+    const spare = this.mode === 'up' ? 0.25 : 0
+    for (const [lx, lz, r] of BODY) {
+      const R = r + spare
       const x = this.pos.x + c * lx + s * lz
       const z = this.pos.z - s * lx + c * lz
       const d0 = Math.hypot(x, z)
@@ -718,6 +743,6 @@ export class Car {
     this.collider.rot = this.yaw
     this.zone.x = this.pos.x
     this.zone.z = this.pos.z
-    this.fleet.write(this.id, this.group, this.body, this.hubs)
+    this.fleet.write(this.row, this.group, this.body, this.hubs)
   }
 }

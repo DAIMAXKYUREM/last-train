@@ -21,11 +21,13 @@ import { city } from './store'
 import { FACTS } from './facts'
 import { Rig } from './gl/camera'
 import { Boids } from './gl/boids'
-import { Car, Fleet, readCar, Spray } from './gl/car'
+import { Car, Fleet, readCar, Spray, type Kit } from './gl/car'
 import { Companion } from './gl/companion'
 import { Courier } from './gl/courier'
+import { cityFile } from './files'
 import { Dust, Sparks } from './gl/dust'
 import { makeLift } from './gl/flight'
+import { buildKit, type Design } from './gl/garage'
 import { installFog } from './gl/fog'
 import { makeGround, type Ground } from './gl/ground'
 import { loadSignFont } from './gl/holo'
@@ -79,10 +81,15 @@ const LADDER: Rung[] = [
 
 const EXPOSURE = 1.25
 
-/** Where the cars are parked: x, z, heading, paint. */
-const LOT: [number, number, number, string?][] = [[6.2, 41.2, -0.28], [-29, -14.4, 2.02, '#8c1f2b'], [30.5, 33.5, -2.3, '#1f3d5c']]
+/** Where the cars are parked: x, z, heading, paint, and which car. The first is the one the tour takes. */
+const LOT: [number, number, number, string?, Design?][] = [
+  [6.2, 41.2, -0.28],
+  [-29, -14.4, 2.02, '#8c1f2b'],
+  [30.5, 33.5, -2.3, '#1f3d5c'],
+  [8.2, 50, -0.6, '#dd6410', 'cab'],
+  [-14.6, 43.6, 0.75, '#d5dae2', 'blade'],
+]
 
-const BASE = '/city/'
 const EXIT: Zone = { id: 'car-exit', x: 0, z: 0, r: 0, label: 'Get out', kind: 'car', target: '' }
 const LAND: Zone = { ...EXIT, id: 'car-land', label: 'Land' }
 const QUALITY = 'city-quality'
@@ -134,7 +141,7 @@ export class City {
   private dust: Dust | null = null
   private physics: Physics | null = null
   private boids!: Boids
-  private fleet: Fleet | null = null
+  private fleets: Fleet[] = []
   private scatter: Scatter[] = []
   private view = new View()
   private wave!: THREE.Mesh
@@ -226,7 +233,7 @@ export class City {
     gl.register((p) => new VRMLoaderPlugin(p))
     const max = this.renderer.capabilities.getMaxAnisotropy()
     const tex = async (name: string, color: boolean) => {
-      const t = await tl.loadAsync(`${BASE}${name}.webp`)
+      const t = await tl.loadAsync(cityFile(`${name}.webp`))
       t.wrapS = t.wrapT = THREE.RepeatWrapping
       t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace
       t.anisotropy = Math.min(max, this.tier === 'low' ? 2 : 8)
@@ -236,7 +243,7 @@ export class City {
       const [d, nn, arm] = await Promise.all([tex(`${n}_d`, true), tex(`${n}_n`, false), tex(`${n}_arm`, false)])
       return { d, n: nn, arm }
     }
-    const model = (n: string) => gl.loadAsync(`${BASE}${n}`).catch(() => null as GLTF | null)
+    const model = (n: string) => gl.loadAsync(cityFile(n)).catch(() => null as GLTF | null)
     // Fetched alongside the art; without it you simply cannot knock things over.
     // The window test is for the bundler: it keeps the WebAssembly out of the server build.
     const solver = typeof window === 'undefined' ? null : import('@dimforge/rapier3d').then((m) => m.default).catch(() => null)
@@ -417,24 +424,35 @@ export class City {
     pad('workshop', 0, -3.4, { hw: 12.75, hd: 4.5, h: 0.16 })
     this.player = new Player(vrm, this.mats, colliders, pads)
     this.player.place(SPAWN.x, SPAWN.z, SPAWN.yaw)
-    scene.add(this.player.root)
+    scene.add(this.player.root, this.player.wake.mesh)
     this.spray = new Spray(this.tier === 'low' ? 120 : 320)
     scene.add(this.spray.points)
     this.ground.hideInMirror.push(this.spray.points, this.player.halo)
     const fixed = [...colliders]
     if (models.car) {
-      const kit = readCar(models.car)
-      const fleet = (this.fleet = new Fleet(kit, LOT.map((l) => l[3])))
-      scene.add(fleet.group)
-      this.cars = LOT.map(([x, z, yaw], i) => new Car(kit, fleet, i, x, z, yaw, colliders, (a, b) => this.player.floor(a, b)))
+      const model = readCar(models.car)
+      const kits = new Map<Design | undefined, { kit: Kit; fleet: Fleet; rows: number }>()
+      for (const d of new Set(LOT.map((l) => l[4]))) {
+        const kit = d ? buildKit(d, model) : model
+        const fleet = new Fleet(kit, LOT.filter((l) => l[4] === d).map((l) => l[3]))
+        scene.add(fleet.group)
+        this.fleets.push(fleet)
+        kits.set(d, { kit, fleet, rows: 0 })
+      }
+      this.cars = LOT.map(([x, z, yaw, , d], i) => {
+        const k = kits.get(d)!
+        return new Car(k.kit, k.fleet, i, k.rows++, x, z, yaw, colliders, (a, b) => this.player.floor(a, b))
+      })
       for (const c of this.cars) {
         colliders.push(c.collider)
         this.zones.push(c.zone)
       }
-      fleet.commit(null)
+      for (const f of this.fleets) {
+        f.commit(null)
+        this.ground.hideInMirror.push(...f.noMirror)
+      }
       this.mark('cars')
-      this.ground.hideInMirror.push(...fleet.noMirror)
-      this.lift = makeLift(kit.wheels.map((w) => w.at))
+      this.lift = makeLift(model.wheels.map((w) => w.at))
       scene.add(this.lift)
       this.ground.hideInMirror.push(this.lift)
     }
@@ -573,7 +591,7 @@ export class City {
     const cube = new THREE.CubeCamera(0.5, 800, rt)
     cube.position.set(0, 7, 24)
     scene.add(cube)
-    const hidden = [this.rain, ...(this.dust ? [this.dust.mesh] : [this.motes]), this.sparks.mesh, this.spray.points, this.player.body, this.player.boardObj, this.player.halo, this.drone.group, ...this.tags]
+    const hidden = [this.rain, ...(this.dust ? [this.dust.mesh] : [this.motes]), this.sparks.mesh, this.spray.points, this.player.body, this.player.boardObj, this.player.halo, this.player.wake.mesh, this.drone.group, ...this.tags]
     const shown = hidden.map((o) => o.visible)
     hidden.forEach((o) => (o.visible = false))
     this.ground.setQuality(0)
@@ -902,7 +920,7 @@ export class City {
     this.finale = false
     c.drop()
     this.car = null
-    c.collider.h = 1.3
+    c.collider.h = c.tall
     const d = c.door()
     this.player.place(d.x, d.z, c.yaw)
     this.rig.vehicle = this.rig.flying = false
@@ -961,7 +979,7 @@ export class City {
   }
 
   get debug() {
-    return { player: this.player, rig: this.rig, scene: this.scene, renderer: this.renderer, zones: this.zones, courier: this.courier, cars: this.cars, physics: this.physics, boids: this.boids, scatter: this.scatter, fleet: this.fleet, dust: this.dust, ms: this.ms, dpr: this.dprScale, U, cam: this.cam, parts: this.parts, keys: this.keys, ground: this.ground, composer: this.composer }
+    return { player: this.player, rig: this.rig, scene: this.scene, renderer: this.renderer, zones: this.zones, courier: this.courier, cars: this.cars, physics: this.physics, boids: this.boids, scatter: this.scatter, fleets: this.fleets, dust: this.dust, ms: this.ms, dpr: this.dprScale, U, cam: this.cam, parts: this.parts, keys: this.keys, ground: this.ground, composer: this.composer }
   }
 
   /* ---- The frame ---- */
@@ -1107,13 +1125,21 @@ export class City {
       this.beam.position.set(c.pos.x + sx * 2.45, c.pos.y + 0.72, c.pos.z + sz * 2.45)
       this.beam.target.position.set(c.pos.x + sx * 15, c.pos.y - 0.3, c.pos.z + sz * 15)
     }
-    this.beam.intensity = damp(this.beam.intensity, c ? 150 : 0, 6, dt)
+    const riding = !c && city.get().board
+    if (riding) {
+      const { pos, yaw } = this.player
+      const sx = Math.sin(yaw)
+      const sz = Math.cos(yaw)
+      this.beam.position.set(pos.x + sx * 1.3, pos.y + 0.95, pos.z + sz * 1.3)
+      this.beam.target.position.set(pos.x + sx * 12, pos.y - 0.2, pos.z + sz * 12)
+    }
+    this.beam.intensity = damp(this.beam.intensity, c ? 150 : riding ? 70 : 0, 6, dt)
   }
 
   private cull() {
     this.view.set(this.cam)
     for (const s of this.scatter) s.update(this.view)
-    this.fleet?.commit(this.view)
+    for (const f of this.fleets) f.commit(this.view)
     this.physics?.cull(this.view)
     this.boids.cull(this.view)
     if (this.lift) {
@@ -1177,11 +1203,12 @@ export class City {
     this.boids.update(dt)
 
     // Wet streets answer back: a few drops a step, a crown of them on landing.
+    const back = board ? 0.8 : 0
     const drops = p.landed ? Math.min(34, Math.round(p.landed * 5)) : p.stepped ? 5 : board && p.speed > 6 && Math.random() < dt * p.speed * 4 ? 1 : 0
     for (let i = 0; i < drops; i++) {
       const a = Math.random() * 6.283
       const out = p.landed ? 1.1 + Math.random() * 1.6 : 0.35 + Math.random() * 0.5
-      this.spray.emit(p.pos.x + Math.cos(a) * 0.14, p.pos.y + 0.04, p.pos.z + Math.sin(a) * 0.14, Math.cos(a) * out + p.vel.x * 0.3, 0.6 + Math.random() * (p.landed ? 1.7 : 0.7), Math.sin(a) * out + p.vel.z * 0.3)
+      this.spray.emit(p.pos.x + Math.cos(a) * 0.14 - Math.sin(p.yaw) * back, p.pos.y + 0.04, p.pos.z + Math.sin(a) * 0.14 - Math.cos(p.yaw) * back, Math.cos(a) * out + p.vel.x * 0.3, 0.6 + Math.random() * (p.landed ? 1.7 : 0.7), Math.sin(a) * out + p.vel.z * 0.3)
     }
     if (p.landed > 4) this.rig.shake(p.landed * 0.7)
 

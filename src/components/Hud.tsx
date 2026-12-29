@@ -113,6 +113,14 @@ export function Hud({
       {/* Bottom-right controls. Audio lives on the carriage TV now, so there is
           no ambience toggle here competing with it. */}
       <div className="pointer-events-auto absolute bottom-5 right-5 flex items-center gap-3 md:bottom-9 md:right-10 md:gap-4">
+        {/* A full page load on purpose: it frees the carriage's graphics memory before the city asks for its own. */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+        <a
+          href="/#platform"
+          className="rounded-full bg-[#ffb35c] px-4 py-2 font-mono text-[11px] font-bold tracking-[0.12em] text-[#1a1206] transition hover:bg-[#ffc988]"
+        >
+          ← STEP OFF
+        </a>
         {OWNER.resumeUrl && (
           <a
             href={OWNER.resumeUrl}

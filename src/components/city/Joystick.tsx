@@ -74,7 +74,7 @@ export function Touch({ engine }: { engine: City | null }) {
         ) : (
           <>
             <button type="button" className={pad} aria-pressed={board} onClick={() => city.set({ board: !board })}>
-              {board ? 'Walk' : 'Board'}
+              {board ? 'Walk' : 'Bike'}
             </button>
             <button type="button" className={pad} onPointerDown={() => engine?.pressJump()}>
               Jump

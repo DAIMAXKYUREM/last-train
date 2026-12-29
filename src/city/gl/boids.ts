@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { Batch } from './batch'
+import { Batch, loft } from './batch'
 import { FOG_GLSL } from './fog'
 import type { Mats } from './pbr'
 import type { View } from './scatter'
@@ -57,35 +57,6 @@ function routes() {
     loop((a) => 47 - 22 * Math.cos(a * 2 + 0.6), (a) => 21 + 2.5 * Math.sin(a * 2), -1),
     loop((a) => 79 + 4 * Math.sin(a * 5), (a) => 27 + 4 * Math.sin(a * 3 + 1), 1),
   ]
-}
-
-/** A closed skin through a row of rounded-rectangle sections: z, half width, half height, centre y, roundness. */
-function loft(rows: [number, number, number, number, number][], along: number, round: number) {
-  const curve = (k: number) => new THREE.CatmullRomCurve3(rows.map((r) => V(r[k], 0, 0)), false, 'catmullrom', 0.5)
-  const c = [0, 1, 2, 3, 4].map(curve)
-  const pos: number[] = []
-  const idx: number[] = []
-  const at = (k: number, t: number) => c[k].getPoint(t).x
-  for (let i = 0; i <= along; i++) {
-    const t = i / along
-    const [z, w, h, y, n] = [0, 1, 2, 3, 4].map((k) => at(k, t))
-    for (let j = 0; j < round; j++) {
-      const a = (j / round) * Math.PI * 2
-      const e = 2 / Math.max(1.6, n)
-      pos.push(Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** e * Math.max(0, w), y + Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** e * Math.max(0, h), z)
-    }
-  }
-  for (let i = 0; i < along; i++)
-    for (let j = 0; j < round; j++) {
-      const a = i * round + j
-      const b = i * round + ((j + 1) % round)
-      idx.push(a, b, a + round, b, b + round, a + round)
-    }
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-  g.setIndex(idx)
-  g.computeVertexNormals()
-  return g
 }
 
 /** Built to be seen from below: lift rings, belly light, and a full-width tail. */

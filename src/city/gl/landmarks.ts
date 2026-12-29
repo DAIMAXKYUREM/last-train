@@ -7,6 +7,7 @@ import { canvasTex, holoMat, screenMat, textCanvas } from './holo'
 import { facing, terminal, toWorld, type Built, type Collider, type Ctx, type Zone } from './kit'
 import { makeBeam, makeDiffusion } from './particles'
 import { FOG_GLSL } from './fog'
+import { carousel } from './orbit'
 import { patchPBR } from './pbr'
 import { glow, rng, U } from './shared'
 
@@ -64,7 +65,7 @@ const L = (ctx: Ctx, lx: number, lz: number, h: number, hex: string, power: numb
   return { x: w.x, z: w.z, h, color: new THREE.Color(hex), power }
 }
 
-/** Skills: a core with one gyroscope ring per category, skill names riding on them. */
+/** Skills: a core with one gyroscope ring per category, and the skills themselves going round it. */
 export function reactor(ctx: Ctx): Built {
   const { place } = ctx
   return frame(ctx, (b, group, zone, solid) => {
@@ -99,8 +100,8 @@ export function reactor(ctx: Ctx): Built {
     core.position.y = 6.6
     group.add(core)
 
-    const rings: { g: THREE.Group; axis: THREE.Vector3; speed: number; tags: THREE.Object3D[] }[] = []
-    SKILLS.forEach((cat, i) => {
+    const rings: { g: THREE.Group; axis: THREE.Vector3; speed: number }[] = []
+    SKILLS.forEach((_, i) => {
       const R = 2.65 + i * 0.62
       const rb = new Batch()
       rb.torus('metal', R, 0.055, [0, 0, 0], { seg: 200, tube: 14 })
@@ -108,40 +109,24 @@ export function reactor(ctx: Ctx): Built {
       const g = rb.build(ctx.mats)
       g.position.y = 6.6
       g.rotation.set(0.35 + i * 0.52, i * 1.1, 0)
-      const holder = new THREE.Group()
-      holder.position.y = 6.6
       group.add(g)
-      const tags = cat.items.map((name, k) => {
-        const c = textCanvas([{ text: name, size: 46, weight: 600 }], { w: 640, pad: 8 })
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(2.7, (2.7 * c.height) / c.width), holoMat(canvasTex(c), 1.9, { far: 40 }))
-        m.userData.k = (k / cat.items.length) * TAU
-        m.userData.r = R + 0.32
-        group.add(m)
-        return m
-      })
-      rings.push({ g, axis: V(Math.sin(i * 2.1), 0.35, Math.cos(i * 1.3)).normalize(), speed: (0.13 + i * 0.022) * (i % 2 ? -1 : 1), tags })
+      rings.push({ g, axis: V(Math.sin(i * 2.1), 0.35, Math.cos(i * 1.3)).normalize(), speed: (0.13 + i * 0.022) * (i % 2 ? -1 : 1) })
     })
+    const names = carousel(SKILLS, { radius: 6.5, low: 3.3, high: 7.9, accent: place.accent })
+    group.add(names)
     const beam = makeBeam(new THREE.Color(place.accent), 1.1, 0.5, 90, 0.32)
     beam.position.y = 8
     group.add(beam)
     solid({ t: 'circle', x: 0, z: 0, r: 6.35, h: 9 })
     zone(0, 8.6, { id: 'reactor', label: 'Skills', kind: 'place', target: 'reactor' }, 'read')
 
-    const p = V(0, 0, 0)
-    const qz = new THREE.Quaternion()
     return {
       lights: [L(ctx, 0, 0, 7, place.accent, 26), ...[0, 1, 2, 3, 4, 5].map((i) => L(ctx, Math.cos((i / 6) * TAU) * 9, Math.sin((i / 6) * TAU) * 9, 2.4, place.accent, 5))],
-      noMirror: [beam, ...rings.flatMap((r) => r.tags)],
+      noMirror: [beam, names],
       update(t, dt) {
         core.scale.setScalar(1 + Math.sin(t * 1.7) * 0.018)
         for (const r of rings) {
           r.g.rotateOnWorldAxis(r.axis, r.speed * dt)
-          r.g.getWorldQuaternion(qz)
-          for (const tag of r.tags) {
-            const a = tag.userData.k + t * r.speed * 0.6
-            p.set(Math.cos(a) * tag.userData.r, 0, Math.sin(a) * tag.userData.r).applyQuaternion(r.g.quaternion)
-            tag.position.set(p.x, 6.6 + p.y, p.z)
-          }
         }
       },
     }

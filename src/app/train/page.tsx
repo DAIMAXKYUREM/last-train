@@ -10,6 +10,7 @@ import { Stage } from '@/components/Stage'
 import { Loader } from '@/components/Loader'
 import { RadioPanel } from '@/components/RadioPanel'
 import { ChatPanel } from '@/components/ChatPanel'
+import { cityFile } from '@/city/files'
 import { ALL_SECTIONS } from '@/lib/content'
 import { useRadio } from '@/lib/radio'
 import { useAgentChat } from '@/lib/useAgentChat'
@@ -18,7 +19,7 @@ import { useAgentChat } from '@/lib/useAgentChat'
  * The passenger opposite: pixiv's AvatarSample_C, the same file the city walks
  * around in. Recompressed from 11.8 MB to 1.7 MB, so it loads up front.
  */
-const AGENT_AVATAR = '/city/avatar.vrm'
+const AGENT_AVATAR = cityFile('avatar.vrm')
 
 // Kept out of the server bundle entirely — nothing in the 3D tree can render
 // without a DOM, and there is no reason to ship three.js to the server.

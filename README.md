@@ -1,7 +1,7 @@
 # Shreyas Changder: a portfolio you can walk around
 
 You step off the last train into a wet, blue-hour city of the future. Each
-building holds one part of the résumé. Walk, take the hoverboard, drive, or fly;
+building holds one part of the résumé. Walk, take the hoverbike, drive, or fly;
 four small games come from the research.
 
 Short of time? **Fly the 90-second tour** from the opening screen (or press `T`):
@@ -44,7 +44,10 @@ through `City.frame` so nothing re-renders 60 times a second.
 | `boids.ts` | Flying cars. Each steers by its neighbours; the traffic is what comes out |
 | `dust.ts` | Particles integrated on the GPU: wind, gravity, wakes, shockwaves, the reactor's pull |
 | `physics.ts` | Rigid bodies (Rapier): crates, cones, orbs |
-| `car.ts`, `player.ts` | Driving and walking, both with real momentum |
+| `car.ts`, `player.ts` | Driving, riding and walking, all with real momentum |
+| `garage.ts` | Cars drawn in code: a side outline, a skin stretched over it, and how wide it is at each height |
+| `bike.ts` | The hoverbike, where its rider's hands and feet go, and its light trail |
+| `orbit.ts` | The skills round the reactor. They always face you, in one draw |
 | `flight.ts` | How low a car may fly over each building, and where it can take off or land |
 | `tour.ts` | The guided flight: its route, its pace and its camera |
 | `scatter.ts` | Instancing with culling and level of detail per copy |
@@ -66,6 +69,11 @@ If it is tall, give it a cylinder in `MASS` in `flight.ts` too.
 hair under zero is not a number, and bloom spreads one such pixel over the whole
 screen as a black frame. Resizing also wipes the canvas, so it only happens at
 the start of a frame that will redraw it.
+
+**Files in `public/city/` are cached by visitors for a year.** Their addresses
+carry a fingerprint made at build time (`next.config.ts`), so replacing one is
+enough: load it with `cityFile()` and everybody gets the new version. Restart
+`npm run dev` after changing one.
 
 Quality picks itself (high, medium, low) and adjusts as it runs. It can be
 changed in the map.

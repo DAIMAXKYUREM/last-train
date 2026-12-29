@@ -1,11 +1,11 @@
 import * as THREE from 'three'
 import type { VRM, VRMHumanBoneName } from '@pixiv/three-vrm'
 import { BOUND } from '../places'
-import { Batch, shell } from './batch'
+import { GIRTH, makeBike, NOSE, RIDE, TAIL, Wake } from './bike'
 import type { Car } from './car'
 import type { Collider } from './kit'
 import type { Mats } from './pbr'
-import { damp, glow, wrapAngle } from './shared'
+import { damp, wrapAngle } from './shared'
 
 /**
  * The walker.
@@ -52,6 +52,7 @@ function at(c: Curve, t: number) {
 
 const RAD = Math.PI / 180
 const X = new THREE.Vector3(1, 0, 0)
+const FLAT = new THREE.Quaternion()
 const mix = THREE.MathUtils.lerp
 
 export type Input = { x: number; y: number; board: boolean; jump: boolean }
@@ -69,7 +70,7 @@ function halo() {
   ctx.fillRect(0, 0, 128, 128)
   const m = new THREE.Mesh(
     new THREE.PlaneGeometry(1.9, 3.1).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: '#45cfff', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: '#ff5a48', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }),
   )
   m.visible = false
   return m
@@ -78,8 +79,10 @@ function halo() {
 export class Player {
   readonly root = new THREE.Group()
   readonly body = new THREE.Group()
+  /** The hoverbike. */
   readonly boardObj = new THREE.Group()
-  /** What the board throws on the road. Paint, not a lamp: a real light at your feet burns out your legs. */
+  readonly wake = new Wake()
+  /** What the bike throws on the road. Paint, not a lamp: a real light at your feet burns out your legs. */
   readonly halo = halo()
   pos = new THREE.Vector3()
   vel = new THREE.Vector3()
@@ -98,7 +101,7 @@ export class Player {
   landed = 0
   /** A foot came down this frame. */
   stepped = false
-  private rest = { hipY: 0.9, thigh: 0.4, shin: 0.4 }
+  private rest = { hipY: 0.9, hipZ: 0, thigh: 0.4, shin: 0.4 }
   private blink = 2
   private t = 0
   wave = 0
@@ -120,22 +123,9 @@ export class Player {
       const h = vrm.humanoid
       const y = (n: VRMHumanBoneName) => h.getNormalizedBoneNode(n)?.getWorldPosition(new THREE.Vector3()).y ?? 0
       vrm.scene.updateMatrixWorld(true)
-      this.rest = { hipY: h.getNormalizedBoneNode('hips')!.position.y, thigh: y('leftUpperLeg') - y('leftLowerLeg'), shin: y('leftLowerLeg') - y('leftFoot') }
+      this.rest = { hipY: h.getNormalizedBoneNode('hips')!.position.y, hipZ: h.getNormalizedBoneNode('hips')!.position.z, thigh: y('leftUpperLeg') - y('leftLowerLeg'), shin: y('leftLowerLeg') - y('leftFoot') }
     }
-    const b = new Batch()
-    const deck = (lift: number, w: number) => (u: number, v: number, o: THREE.Vector3) => {
-      const k = v * 2 - 1
-      const taper = Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(k), 4)))
-      o.set((u - 0.5) * w * taper, lift + Math.pow(Math.abs(k), 3) * 0.13, k * 0.82)
-    }
-    b.add('ceramic', shell(deck(0.2, 0.46), 14, 48, 0.035))
-    b.add('stone', shell(deck(0.206, 0.3), 10, 40, 0.012))
-    for (const s of [-1, 1]) {
-      b.cyl('metal', 0.1, 0.13, 0.05, [0, 0.13, s * 0.5], { seg: 36 })
-      b.add('neon', new THREE.TorusGeometry(0.1, 0.013, 8, 48).rotateX(Math.PI / 2), { at: [0, 0.105, s * 0.5], color: glow('#7fe7ff', 9) })
-    }
-    b.box('neon', [0.02, 0.012, 1.15], [0, 0.155, 0], { color: glow('#7fe7ff', 6) })
-    this.boardObj.add(b.build(mats))
+    this.boardObj.add(makeBike(mats))
   }
 
   place(x: number, z: number, yaw: number) {
@@ -161,38 +151,66 @@ export class Player {
     return h
   }
 
-  private collide(rad: number) {
+  /**
+   * Push out of anything solid. `ahead` tests a point that far in front of you,
+   * for the ends of the bike. An end that has gone into a wall comes back out on
+   * the rider's side of it: the nearest way out of a thin wall may be the far one.
+   */
+  private collide(rad: number, ahead = 0) {
     const p = this.pos
+    const ex = Math.sin(this.yaw) * ahead
+    const ez = Math.cos(this.yaw) * ahead
     for (const c of this.colliders) {
       if (p.y > c.h) continue
       const dx = p.x - c.x
       const dz = p.z - c.z
       if (c.t === 'circle') {
-        const d = Math.hypot(dx, dz)
+        // Nearest the post comes to the line from you to that end, not just the end itself.
+        const k = ahead ? THREE.MathUtils.clamp(-(dx * ex + dz * ez) / (ahead * ahead), 0, 1) : 0
+        let nx = dx + ex * k
+        let nz = dz + ez * k
+        let d = Math.hypot(nx, nz)
         const m = c.r + rad
-        if (d < m && d > 1e-4) {
-          p.x = c.x + (dx / d) * m
-          p.z = c.z + (dz / d) * m
+        if (d >= m) continue
+        if (d < 1e-3) {
+          nx = ahead ? ez / ahead : 1
+          nz = ahead ? -ex / ahead : 0
+          d = 1e-3
+        } else {
+          nx /= d
+          nz /= d
         }
+        p.x += nx * (m - d)
+        p.z += nz * (m - d)
       } else {
         const cs = Math.cos(c.rot)
         const sn = Math.sin(c.rot)
-        const lx = dx * cs - dz * sn
-        const lz = dx * sn + dz * cs
-        const ox = c.hw + rad - Math.abs(lx)
-        const oz = c.hd + rad - Math.abs(lz)
-        if (ox > 0 && oz > 0) {
-          const nx = ox < oz ? lx + Math.sign(lx) * ox : lx
-          const nz = ox < oz ? lz : lz + Math.sign(lz) * oz
-          p.x = c.x + nx * cs + nz * sn
-          p.z = c.z - nx * sn + nz * cs
-        }
+        const lx = (dx + ex) * cs - (dz + ez) * sn
+        const lz = (dx + ex) * sn + (dz + ez) * cs
+        const mx = c.hw + rad
+        const mz = c.hd + rad
+        if (Math.abs(lx) >= mx || Math.abs(lz) >= mz) continue
+        const ux = dx * cs - dz * sn
+        const uz = dx * sn + dz * cs
+        const sx = ahead ? Math.sign(ux) || 1 : Math.sign(lx) || 1
+        const sz = ahead ? Math.sign(uz) || 1 : Math.sign(lz) || 1
+        // Only through a face you are actually in front of, if there is one.
+        const inX = !ahead || Math.abs(ux) > c.hw
+        const inZ = !ahead || Math.abs(uz) > c.hd
+        const ox = sx * mx - lx
+        const oz = sz * mz - lz
+        const viaX = inX === inZ ? Math.abs(ox) < Math.abs(oz) : inX
+        const px = viaX ? ox : 0
+        const pz = viaX ? 0 : oz
+        p.x += px * cs + pz * sn
+        p.z += -px * sn + pz * cs
       }
     }
-    const d = Math.hypot(p.x, p.z)
+    const d = Math.hypot(p.x + ex, p.z + ez)
     if (d > BOUND - rad) {
-      p.x *= (BOUND - rad) / d
-      p.z *= (BOUND - rad) / d
+      const k = (BOUND - rad) / d - 1
+      p.x += (p.x + ex) * k
+      p.z += (p.z + ez) * k
     }
   }
 
@@ -211,7 +229,7 @@ export class Player {
     const m = this.momentum
     const was = m.x * fx + m.y * fz
     if (input.board) {
-      // The board only pushes along its own length. Sideways speed has to be
+      // The bike only pushes along its own length. Sideways speed has to be
       // scrubbed off, so a hard turn carries you wide before it bites.
       let along = was
       let across = m.x * fz - m.y * fx
@@ -235,16 +253,29 @@ export class Player {
     const push = (m.x * fx + m.y * fz - was) / Math.max(dt, 1e-3)
     this.heave = damp(this.heave, THREE.MathUtils.clamp(push * (input.board ? 0.022 : 0.009), -0.2, 0.2), 7, dt)
     const turn = wrapAngle(this.yaw - prevYaw) / Math.max(dt, 1e-3)
-    this.lean = damp(this.lean, THREE.MathUtils.clamp(-turn * 0.16, -0.42, 0.42) * this.ride, 6, dt)
+    this.lean = damp(this.lean, THREE.MathUtils.clamp(-turn * 0.2, -0.6, 0.6) * this.ride, 6, dt)
 
     const bx = this.pos.x
     const bz = this.pos.z
-    // Substep so a fast board cannot tunnel through a lamp post.
+    // Substep so a fast bike cannot tunnel through a lamp post.
     const steps = Math.max(1, Math.ceil((this.speed * dt) / 0.18))
     for (let i = 0; i < steps; i++) {
       this.pos.x += (m.x * dt) / steps
       this.pos.z += (m.y * dt) / steps
-      this.collide(input.board ? 0.45 : 0.32)
+      if (this.ride > 0.05) {
+        const x = this.pos.x
+        const z = this.pos.z
+        this.collide(GIRTH, NOSE * this.ride)
+        this.collide(GIRTH, TAIL * this.ride)
+        // Somewhere too short for the bike the two ends push against each other.
+        // Never far enough in one go to carry you past a wall.
+        const far = Math.hypot(this.pos.x - x, this.pos.z - z)
+        if (far > 0.2) {
+          this.pos.x = x + ((this.pos.x - x) * 0.2) / far
+          this.pos.z = z + ((this.pos.z - z) * 0.2) / far
+        }
+      }
+      this.collide(0.32)
     }
     const moved = Math.hypot(this.pos.x - bx, this.pos.z - bz) / Math.max(dt, 1e-3)
     this.vel.set((this.pos.x - bx) / Math.max(dt, 1e-3), 0, (this.pos.z - bz) / Math.max(dt, 1e-3))
@@ -279,14 +310,25 @@ export class Player {
     this.boardObj.visible = this.ride > 0.02
     this.boardObj.position.y = hover - (1 - this.ride) * 0.25
     this.boardObj.scale.setScalar(Math.max(0.001, this.ride))
-    this.boardObj.rotation.set(-this.air * 0.2, 0, this.lean)
+    const tip = this.heave * 0.45 - this.air * 0.2
+    this.boardObj.rotation.set(tip, 0, this.lean)
     const lift = this.pos.y - ground
     this.halo.visible = this.ride > 0.02
     this.halo.position.y = 0.035 - lift
-    this.halo.material.opacity = (this.ride * 0.62) / (1 + lift * 2.2)
-    this.body.position.set(0, this.ride * (hover + 0.215), 0)
-    this.body.rotation.set(this.heave, 0, this.lean * 0.9)
-    this.pose(dt)
+    this.halo.material.opacity = (this.ride * 0.2) / (1 + lift * 2.2)
+    this.body.position.set(0, 0, 0)
+    this.body.rotation.set(mix(this.heave, tip, this.ride), 0, this.lean)
+    this.pose(dt, hover)
+    // The tail light, out behind and leaning with the rest.
+    const back = TAIL - 0.3
+    const up = hover + 0.85
+    const out = -Math.sin(this.lean) * up
+    this.wake.update(
+      this.pos.x + Math.sin(this.yaw) * back + Math.cos(this.yaw) * out,
+      this.pos.y + Math.cos(this.lean) * up,
+      this.pos.z + Math.cos(this.yaw) * back - Math.sin(this.yaw) * out,
+      this.ride > 0.6 ? THREE.MathUtils.smoothstep(this.speed, 2.5, 8) : 0,
+    )
   }
 
   /** Seated in a car: the body rides on the car's springs, hands on the wheel. */
@@ -299,6 +341,7 @@ export class Player {
     this.stepped = false
     this.boardObj.visible = false
     this.halo.visible = false
+    this.wake.update(car.pos.x, 0, car.pos.z, 0)
     this.pos.copy(car.pos)
     this.vel.copy(car.vel)
     this.speed = Math.abs(car.speed)
@@ -306,13 +349,13 @@ export class Player {
     car.body.updateWorldMatrix(true, false)
     car.body.matrixWorld.decompose(this.root.position, this.root.quaternion, this.root.scale)
     this.body.rotation.set(0, 0, 0)
-    this.body.position.set(0, 0.29 - this.rest.hipY, 0.5)
+    this.body.position.set(0, 0.29 + car.seat - this.rest.hipY, 0.5)
     const vrm = this.vrm
     if (!vrm) return
     const b = (n: VRMHumanBoneName) => vrm.humanoid.getNormalizedBoneNode(n)
     const set = (n: VRMHumanBoneName, x: number, y: number, z: number) => b(n)?.rotation.set(x, y, z)
     const hips = b('hips')
-    if (hips) hips.position.set(0, this.rest.hipY, hips.position.z)
+    if (hips) hips.position.set(0, this.rest.hipY, this.rest.hipZ)
     const back = -24
     set('hips', back * RAD, 0, 0)
     set('spine', 4 * RAD, 0, 0)
@@ -340,7 +383,60 @@ export class Player {
     vrm.update(Math.min(dt, 0.04))
   }
 
-  private pose(dt: number) {
+  /** Bend a limb so its end lands on a point: `aim` is in the bike's space, `bend` is which way the joint goes. */
+  private reach(names: [VRMHumanBoneName, VRMHumanBoneName, VRMHumanBoneName], aim: THREE.Vector3, bend: THREE.Vector3, bike: THREE.Matrix4, k: number) {
+    const [upper, lower, end] = names.map((n) => this.vrm!.humanoid.getNormalizedBoneNode(n))
+    if (!upper?.parent || !lower || !end) return
+    upper.updateWorldMatrix(true, false)
+    const from = upper.getWorldPosition(new THREE.Vector3())
+    const base = upper.parent.getWorldQuaternion(new THREE.Quaternion())
+    const to = aim.clone().applyMatrix4(bike).sub(from)
+    const a = lower.position.length()
+    const b = end.position.length()
+    const d = THREE.MathUtils.clamp(to.length(), Math.abs(a - b) + 0.02, (a + b) * 0.995)
+    to.normalize()
+    const side = bend.clone().transformDirection(bike)
+    side.addScaledVector(to, -side.dot(to)).normalize()
+    const cos = THREE.MathUtils.clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1)
+    const joint = to.clone().multiplyScalar(cos * a).addScaledVector(side, Math.sqrt(1 - cos * cos) * a)
+    const turn = (bone: THREE.Vector3, dir: THREE.Vector3, parent: THREE.Quaternion) => new THREE.Quaternion().setFromUnitVectors(bone.clone().normalize(), dir.clone().normalize().applyQuaternion(parent.clone().invert()))
+    const q1 = turn(lower.position, joint, base)
+    const q2 = turn(end.position, to.clone().multiplyScalar(d).sub(joint), base.clone().multiply(q1))
+    upper.quaternion.slerp(q1, k)
+    lower.quaternion.slerp(q2, k)
+    return base.multiply(q1).multiply(q2)
+  }
+
+  /** On the bike: hips on the saddle, chest down over the tank, hands on the bars and feet on the pegs. */
+  private straddle(hover: number, k: number) {
+    const b = (n: VRMHumanBoneName) => this.vrm!.humanoid.getNormalizedBoneNode(n)
+    const ease = (n: VRMHumanBoneName, x: number, y: number, z: number) => b(n)?.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(x * RAD, y * RAD, z * RAD)), k)
+    // Tuck in further the faster you go.
+    const tuck = Math.min(1, this.speed / 13)
+    const look = -this.lean * 24
+    const hips = b('hips')
+    if (hips) hips.position.lerp(new THREE.Vector3(0, RIDE.hips.y + hover - Math.max(0, this.squash) * 0.05, RIDE.hips.z), k)
+    ease('hips', 22 + tuck * 5, 0, 0)
+    ease('spine', 15 + tuck * 3, 0, 0)
+    ease('chest', 9 + tuck * 3, look * 0.2, 0)
+    ease('neck', -17 - tuck * 4, look * 0.4, 0)
+    ease('head', -19 - tuck * 5, look * 0.4, -this.lean * 18)
+    this.root.updateWorldMatrix(true, false)
+    const bike = this.root.matrixWorld.clone().multiply(new THREE.Matrix4().makeRotationFromEuler(this.boardObj.rotation)).multiply(new THREE.Matrix4().makeTranslation(0, hover, 0))
+    const level = new THREE.Quaternion().setFromRotationMatrix(bike)
+    for (const [s, x] of [['left', 1], ['right', -1]] as const) {
+      const flip = (v: THREE.Vector3) => new THREE.Vector3(v.x * x, v.y, v.z)
+      const shin = this.reach([`${s}UpperLeg`, `${s}LowerLeg`, `${s}Foot`], flip(RIDE.peg).add(new THREE.Vector3(0, 0.07, -0.06)), new THREE.Vector3(x * 0.28, 0.1, 1), bike, k)
+      const foot = b(`${s}Foot`)
+      if (shin && foot) foot.quaternion.slerp(shin.invert().multiply(level).multiply(FLAT.setFromAxisAngle(X, 14 * RAD)), k)
+      const wrist = flip(RIDE.grip).add(new THREE.Vector3(0, 0.05, -0.075))
+      this.reach([`${s}UpperArm`, `${s}LowerArm`, `${s}Hand`], wrist, new THREE.Vector3(x * 0.75, -0.6, -0.35), bike, k)
+      ease(`${s}Hand`, 24, x * -12, 0)
+      for (const f of ['Index', 'Middle', 'Ring', 'Little'] as const) for (const seg of ['Proximal', 'Intermediate'] as const) ease(`${s}${f}${seg}` as VRMHumanBoneName, 0, 0, -x * 58)
+    }
+  }
+
+  private pose(dt: number, hover: number) {
     const vrm = this.vrm
     if (!vrm) return
     const b = (n: VRMHumanBoneName) => vrm.humanoid.getNormalizedBoneNode(n)
@@ -365,51 +461,46 @@ export class Player {
     })
     const l = leg(ph)
     const r = leg(ph + 0.5)
-    // Riding: side-on, knees soft, weight low, arms out for balance.
-    const crouch = 1 + Math.min(1, this.speed / 13) * 0.55 + Math.abs(this.lean) * 0.6
     const sq = Math.max(0, this.squash)
-    const L = { hip: mix(mix(l.hip, 34, air), 25 * crouch, R), knee: mix(mix(l.knee, 58, air), 44 * crouch, R), ankle: mix(l.ankle, 16 * crouch, R) }
-    const Q = { hip: mix(mix(r.hip, 8, air), 25 * crouch, R), knee: mix(mix(r.knee, 34, air), 44 * crouch, R), ankle: mix(r.ankle, 16 * crouch, R) }
+    const L = { hip: mix(l.hip, 34, air), knee: mix(l.knee, 58, air), ankle: l.ankle }
+    const Q = { hip: mix(r.hip, 8, air), knee: mix(r.knee, 34, air), ankle: r.ankle }
     for (const x of [L, Q]) {
       x.hip += sq * 52
       x.knee += sq * 104
       x.ankle += sq * 48
     }
-    const splay = R * 0.36
-    set('leftUpperLeg', -L.hip * RAD, 0, 0.02 + splay)
-    set('rightUpperLeg', -Q.hip * RAD, 0, -0.02 - splay)
+    set('leftUpperLeg', -L.hip * RAD, 0, 0.02)
+    set('rightUpperLeg', -Q.hip * RAD, 0, -0.02)
     set('leftLowerLeg', L.knee * RAD, 0, 0)
     set('rightLowerLeg', Q.knee * RAD, 0, 0)
-    set('leftFoot', -L.ankle * RAD, 0, -splay * 0.8)
-    set('rightFoot', -Q.ankle * RAD, 0, splay * 0.8)
+    set('leftFoot', -L.ankle * RAD, 0, 0)
+    set('rightFoot', -Q.ankle * RAD, 0, 0)
 
     const drop = (x: { hip: number; knee: number }) => this.rest.thigh * Math.cos(x.hip * RAD) + this.rest.shin * Math.cos((x.hip - x.knee) * RAD)
-    const hipY = this.rest.hipY - (this.rest.thigh + this.rest.shin) + Math.max(drop(L), drop(Q)) * mix(1, Math.cos(splay), R)
+    const hipY = this.rest.hipY - (this.rest.thigh + this.rest.shin) + Math.max(drop(L), drop(Q))
     const s2 = Math.sin(ph * Math.PI * 2)
     const c2 = Math.cos(ph * Math.PI * 2)
     const flight = run * go * 0.035 * Math.max(0, Math.sin(ph * Math.PI * 4 - 1.4))
     const breathe = Math.sin(t * 1.5) * 0.5 + 0.5
     const hips = b('hips')
     if (hips) {
-      hips.position.y = hipY + flight
-      hips.position.x = -s2 * 0.018 * go * (1 - R)
-      hips.rotation.set((mix(mix(1, 7, run) * go, 0, R) + sq * 16) * RAD, mix(-c2 * 7 * RAD * go, 1.25, R), s2 * 2.4 * RAD * go * (1 - R))
+      hips.position.set(-s2 * 0.018 * go, hipY + flight, this.rest.hipZ)
+      hips.rotation.set((mix(1, 7, run) * go + sq * 16) * RAD, -c2 * 7 * RAD * go, s2 * 2.4 * RAD * go)
     }
-    const lookBack = R * 1.0
-    set('spine', mix(mix(0, 5, run) * go + breathe * 0.4, 12, R) * RAD, mix(c2 * 5 * RAD * go, -lookBack * 0.35, R), -s2 * 1.6 * RAD * go)
-    set('chest', mix(breathe * 0.9 + mix(0, 3, run) * go, 7, R) * RAD, mix(c2 * 7 * RAD * go, -lookBack * 0.3, R), 0)
-    set('neck', mix(-2, -8, R) * RAD, -lookBack * 0.25, 0)
-    set('head', mix(Math.sin(t * 0.47) * 1.5 - mix(0, 7, run) * go, -12, R) * RAD, mix(Math.sin(t * 0.33) * 0.12 * (1 - go) - c2 * 4 * RAD * go, -lookBack * 0.33, R), 0)
+    set('spine', (mix(0, 5, run) * go + breathe * 0.4) * RAD, c2 * 5 * RAD * go, -s2 * 1.6 * RAD * go)
+    set('chest', (breathe * 0.9 + mix(0, 3, run) * go) * RAD, c2 * 7 * RAD * go, 0)
+    set('neck', -2 * RAD, 0, 0)
+    set('head', (Math.sin(t * 0.47) * 1.5 - mix(0, 7, run) * go) * RAD, Math.sin(t * 0.33) * 0.12 * (1 - go) - c2 * 4 * RAD * go, 0)
 
     const swing = mix(24, 40, run) * go
     const elbow = mix(14, 82, run) * go + 12 * (1 - go)
-    const armL = mix(c2 * swing * 1 - 4, 0, Math.max(R, air))
-    const armR = mix(-c2 * swing * 1 - 4, 0, Math.max(R, air))
-    const out = Math.max(R, air * 0.8)
+    const armL = mix(c2 * swing - 4, 0, air)
+    const armR = mix(-c2 * swing - 4, 0, air)
+    const out = air * 0.8
     const sway = Math.sin(t * 1.5) * 1.2
     const wave = this.wave
-    set('leftUpperArm', armL * RAD, mix(0, -0.35, R), mix(-(76 + sway) * RAD, -26 * RAD - this.lean * 0.5, out))
-    set('rightUpperArm', mix(armR * RAD, 0, wave), mix(0, 0.2, R), mix(mix((76 + sway) * RAD, 34 * RAD - this.lean * 0.5, out), -35 * RAD, wave))
+    set('leftUpperArm', armL * RAD, 0, mix(-(76 + sway) * RAD, -26 * RAD, out))
+    set('rightUpperArm', mix(armR * RAD, 0, wave), 0, mix(mix((76 + sway) * RAD, 34 * RAD, out), -35 * RAD, wave))
     set('leftLowerArm', 0, -mix(elbow, 26, out) * RAD, 0)
     set('rightLowerArm', 0, mix(mix(elbow, 34, out) * RAD, 0.2, wave), mix(0, -1.15 + Math.sin(t * 9) * 0.35, wave))
     set('leftHand', 0, 0, mix(-0.1, 0.1, out))
@@ -420,6 +511,8 @@ export class Player {
         set(`left${f}${seg}` as VRMHumanBoneName, 0, 0, -curl)
         set(`right${f}${seg}` as VRMHumanBoneName, 0, 0, curl)
       }
+
+    if (R > 0.01) this.straddle(hover, R)
 
     this.blink -= dt
     const bl = this.blink < 0.14 && this.blink > 0 ? Math.sin((this.blink / 0.14) * Math.PI) : 0

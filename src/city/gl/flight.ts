@@ -25,7 +25,7 @@ const MASS: [number, number, number, number][] = [
   [9, 75, 9.5, 13.5],
 ]
 /** The light at the heart of HANA goes up too far to fly over, so you go round it. */
-const SPIRE = { x: 0, z: -64, r: 3.6, h: 70 }
+const SPIRE = { x: 0, z: -64, r: 4.3, h: 70 }
 
 /** Above every lamp, tree and lantern. */
 const LOW = 11.5
