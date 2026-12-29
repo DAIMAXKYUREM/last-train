@@ -1,6 +1,6 @@
 'use client'
 
-import type { City, Tier } from '@/city/City'
+import type { City, Tier, Weather } from '@/city/City'
 import { PLACES } from '@/city/places'
 import { city, useCity } from '@/city/store'
 import { OWNER } from '@/lib/resume'
@@ -13,6 +13,7 @@ export function Directory({ engine, sound, onSound, onClose, onMusic, onAsk }: {
   const ref = useDialog<HTMLDivElement>(onClose)
   const visited = useCity((s) => s.visited)
   const quality = useCity((s) => s.quality)
+  const weather = useCity((s) => s.weather)
   const go = (id: string) => {
     engine?.goTo(id)
     onClose()
@@ -99,6 +100,14 @@ export function Directory({ engine, sound, onSound, onClose, onMusic, onAsk }: {
             </Button>
           </div>
           <label className="mt-5 flex items-center justify-between gap-4 text-[15px] text-[#b4bcc9]">
+            Weather
+            <select value={weather} onChange={(e) => engine?.setWeather(e.target.value as Weather)} className="min-h-11 rounded-md bg-[#1a202b] px-3 text-[15px] text-white ring-1 ring-white/12 focus-visible:outline-2 focus-visible:outline-[#ffb35c]">
+              <option value="clear">Always dry</option>
+              <option value="showers">Showers now and then</option>
+              <option value="rain">Rain</option>
+            </select>
+          </label>
+          <label className="mt-3 flex items-center justify-between gap-4 text-[15px] text-[#b4bcc9]">
             Graphics (reloads the city)
             <select value={quality} onChange={(e) => engine?.setTier(e.target.value as Tier)} className="min-h-11 rounded-md bg-[#1a202b] px-3 text-[15px] text-white ring-1 ring-white/12 focus-visible:outline-2 focus-visible:outline-[#ffb35c]">
               <option value="high">High</option>

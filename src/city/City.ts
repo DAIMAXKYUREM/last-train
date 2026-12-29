@@ -6,20 +6,17 @@ import {
   BloomEffect,
   EffectComposer,
   EffectPass,
-  NoiseEffect,
   RenderPass,
-  SMAAEffect,
   ToneMappingEffect,
   ToneMappingMode,
-  FXAAEffect,
   VignetteEffect,
-  BlendFunction,
 } from 'postprocessing'
 import { N8AOPostPass } from 'n8ao'
 import { BOUND, PLACES, SPAWN, placeById } from './places'
 import { city } from './store'
 import { FACTS } from './facts'
 import { Rig } from './gl/camera'
+import { Crisp, Flags, movers } from './gl/crisp'
 import { Boids } from './gl/boids'
 import { Car, Fleet, readCar, Spray, type Kit } from './gl/car'
 import { Companion } from './gl/companion'
@@ -38,7 +35,7 @@ import { makeMats, type Mats, type SurfaceMaps } from './gl/pbr'
 import { makeMotes, makeRain } from './gl/particles'
 import { Physics } from './gl/physics'
 import { Player, type Pad } from './gl/player'
-import { damp, glow, SUN_DIR, U } from './gl/shared'
+import { damp, glow, SEEN, SUN_DIR, U } from './gl/shared'
 import { makeSky } from './gl/sky'
 import { Scatter, simplifierReady, View } from './gl/scatter'
 import { settle } from './gl/still'
@@ -58,28 +55,51 @@ import { buildMaglev, buildTraffic } from './gl/traffic'
 
 export type Tier = 'high' | 'medium' | 'low'
 
-type Settings = { dpr: number; mirror: number; ao: boolean; shadow: number; rain: number; motes: number; detail: number; traffic: number; lamps: number; dust: number; boids: number }
+type Settings = { /** Megapixels shown at most, and pixels per CSS pixel. */ mp: number; dpr: number; mirror: number; ao: boolean; shadow: number; rain: number; motes: number; detail: number; traffic: number; lamps: number; dust: number; boids: number }
 
 const TIERS: Record<Tier, Settings> = {
-  high: { dpr: 1.5, mirror: 0.55, ao: true, shadow: 2048, rain: 9000, motes: 1400, detail: 1, traffic: 90, lamps: 2, dust: 128, boids: 96 },
-  medium: { dpr: 1, mirror: 0.36, ao: false, shadow: 1024, rain: 3600, motes: 800, detail: 0.6, traffic: 48, lamps: 1, dust: 80, boids: 44 },
-  low: { dpr: 1, mirror: 0, ao: false, shadow: 1024, rain: 1800, motes: 300, detail: 0.35, traffic: 30, lamps: 1, dust: 48, boids: 24 },
+  high: { mp: 4.2, dpr: 2, mirror: 0.5, ao: true, shadow: 2048, rain: 5200, motes: 700, detail: 1, traffic: 70, lamps: 2, dust: 80, boids: 56 },
+  medium: { mp: 2.1, dpr: 1.5, mirror: 0.3, ao: false, shadow: 1024, rain: 2600, motes: 400, detail: 0.6, traffic: 40, lamps: 1, dust: 52, boids: 26 },
+  low: { mp: 1.3, dpr: 2, mirror: 0, ao: false, shadow: 1024, rain: 1400, motes: 200, detail: 0.35, traffic: 26, lamps: 1, dust: 36, boids: 16 },
 }
 
 type Rung = { scale: number; half: boolean; ao: boolean; mirror: boolean; limit: number }
 
-/** What to give up when frames run long, least missed first. `limit` is how slow it must be to go there. */
-const LADDER: Rung[] = [
-  { scale: 1, half: false, ao: true, mirror: true, limit: 0 },
-  { scale: 1, half: true, ao: true, mirror: true, limit: 22 },
-  { scale: 0.86, half: true, ao: true, mirror: true, limit: 25 },
-  { scale: 0.86, half: true, ao: false, mirror: true, limit: 25 },
-  { scale: 0.74, half: true, ao: false, mirror: true, limit: 34 },
-  { scale: 0.74, half: true, ao: false, mirror: false, limit: 40 },
-  { scale: 0.6, half: true, ao: false, mirror: false, limit: 44 },
-]
+/**
+ * What to give up when frames run long, least missed first. `limit` is how slow it must be to go there.
+ * `scale` is how finely the city is drawn. It is always shown at the full resolution of the screen: see crisp.ts.
+ */
+const LADDER: Record<Tier, Rung[]> = {
+  high: [
+    { scale: 1, half: false, ao: true, mirror: true, limit: 0 },
+    { scale: 1, half: true, ao: true, mirror: true, limit: 21 },
+    { scale: 0.84, half: true, ao: true, mirror: true, limit: 23 },
+    { scale: 0.84, half: true, ao: false, mirror: true, limit: 24 },
+    { scale: 0.7, half: true, ao: false, mirror: true, limit: 26 },
+    { scale: 0.62, half: true, ao: false, mirror: false, limit: 38 },
+  ],
+  medium: [
+    { scale: 1, half: true, ao: false, mirror: true, limit: 0 },
+    { scale: 0.84, half: true, ao: false, mirror: true, limit: 19 },
+    { scale: 0.74, half: true, ao: false, mirror: true, limit: 21 },
+    { scale: 0.66, half: true, ao: false, mirror: true, limit: 25 },
+    { scale: 0.6, half: true, ao: false, mirror: false, limit: 38 },
+  ],
+  low: [
+    { scale: 0.8, half: true, ao: false, mirror: false, limit: 0 },
+    { scale: 0.66, half: true, ao: false, mirror: false, limit: 21 },
+    { scale: 0.54, half: true, ao: false, mirror: false, limit: 27 },
+  ],
+}
+/** Where each starts, so a slow machine does not begin with its worst seconds. */
+const START: Record<Tier, number> = { high: 0, medium: 2, low: 1 }
 
-const EXPOSURE = 1.25
+/** Mostly dry. A shower comes over now and then, and the street takes a while to dry. */
+const SHOWER = { first: 170, every: 290, lasts: 42 }
+export type Weather = 'clear' | 'showers' | 'rain'
+
+const EXPOSURE = 1.38
+const PALE = new THREE.Color('#cfd8f2')
 
 /** Where the cars are parked: x, z, heading, paint, and which car. The first is the one the tour takes. */
 const LOT: [number, number, number, string?, Design?][] = [
@@ -94,6 +114,7 @@ const LOT: [number, number, number, string?, Design?][] = [
 const EXIT: Zone = { id: 'car-exit', x: 0, z: 0, r: 0, label: 'Get out', kind: 'car', target: '' }
 const LAND: Zone = { ...EXIT, id: 'car-land', label: 'Land' }
 const QUALITY = 'city-quality'
+const WEATHER = 'city-weather'
 
 /** What this machine can carry: your own choice first, then the GPU's name. */
 export function pickTier(phone: boolean): Tier {
@@ -110,13 +131,22 @@ export function pickTier(phone: boolean): Tier {
   return 'high'
 }
 
-export type Frame = { x: number; z: number; yaw: number; camYaw: number; speed: number; clock: number; cars: [number, number][]; /** Height of the car, and whether it is flying. */ alt: number; air: boolean; hit: number; pulse: boolean; target: [number, number] | null }
+export type Frame = { x: number; z: number; yaw: number; camYaw: number; speed: number; clock: number; cars: [number, number][]; /** Height of the car, and whether it is flying. */ alt: number; air: boolean; /** How hard it is raining. */ rain: number; hit: number; pulse: boolean; target: [number, number] | null }
+
+/** The space round you that moves as you do, for the smoothing pass: half sizes and centres, in metres. */
+const WALK_HALF = new THREE.Vector3(0.55, 1, 0.55)
+const BIKE_HALF = new THREE.Vector3(0.62, 1, 1.35)
+const WALK_MID = new THREE.Vector3(0, 1.04, 0)
+const CAR_HALF = new THREE.Vector3(1.25, 1.1, 2.7)
+const CAR_MID = new THREE.Vector3(0, 1.14, 0)
 
 export class City {
+  private bodyAt = new THREE.Matrix4()
   private renderer: THREE.WebGLRenderer
   private scene = new THREE.Scene()
   private cam = new THREE.PerspectiveCamera(52, 1, 0.12, 900)
   private composer!: EffectComposer
+  private crisp!: Crisp
   private ao: N8AOPostPass | null = null
   private mats!: Mats
   private ground!: Ground
@@ -196,6 +226,7 @@ export class City {
     private tier: Tier,
   ) {
     this.s = TIERS[tier]
+    this.cam.layers.enable(SEEN)
     installFog()
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, depth: false })
     this.renderer.toneMapping = THREE.NoToneMapping
@@ -211,7 +242,8 @@ export class City {
     }
     this.renderer.domElement.addEventListener('webglcontextlost', lost)
     this.detach.push(() => this.renderer.domElement.removeEventListener('webglcontextlost', lost))
-    city.set({ quality: tier })
+    const sky = localStorage.getItem(WEATHER)
+    city.set({ quality: tier, weather: sky === 'clear' || sky === 'rain' ? sky : 'showers' })
   }
 
   /** Milliseconds since construction at each stage, for tuning load time. */
@@ -321,10 +353,10 @@ export class City {
 
   private build(tx: Record<'asphalt' | 'paving' | 'panel' | 'concrete', SurfaceMaps>, sky: THREE.Texture, signs: THREE.Texture, models: { tree: GLTF | null; fern: GLTF | null; car: GLTF | null }, vrm: VRM | null, rapier: ConstructorParameters<typeof Physics>[0] | null) {
     const { scene, s } = this
-    scene.fog = new THREE.FogExp2('#1a1830', 0.005)
+    scene.fog = new THREE.FogExp2('#1a1830', 0.002)
     this.mats = makeMats({ panel: tx.panel, concrete: tx.concrete })
     scene.add(makeSky(sky))
-    this.ground = makeGround({ asphalt: tx.asphalt, paving: tx.paving })
+    this.ground = makeGround(this.renderer, { asphalt: tx.asphalt, paving: tx.paving })
     this.ground.setQuality(s.mirror)
     scene.add(this.ground.mesh)
     const towers = makeTowers(this.tier === 'low' ? 0.5 : 1)
@@ -373,6 +405,7 @@ export class City {
 
     this.traffic = buildTraffic(this.mats, s.traffic)
     scene.add(this.traffic.group, this.maglev.group)
+    this.ground.hideInMirror.push(this.traffic.group)
 
     this.rain = makeRain(s.rain)
     const accents = PLACES.map((p) => new THREE.Color(p.accent))
@@ -383,7 +416,7 @@ export class City {
       this.dust = new Dust(this.renderer, s.dust, accents)
       scene.add(this.dust.mesh)
       this.motes.visible = false
-      if (this.tier !== 'high') this.ground.hideInMirror.push(this.dust.mesh)
+      this.ground.hideInMirror.push(this.dust.mesh)
     }
     this.sparks = new Sparks(this.tier === 'low' ? 120 : 360)
     this.wave = new THREE.Mesh(new THREE.TorusGeometry(1, 0.012, 6, 160).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: glow('#9be9ff', 7), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
@@ -391,7 +424,7 @@ export class City {
     scene.add(this.sparks.mesh, this.wave)
 
     // One soft shadow-casting key, a warm rim from the last of the sun, and sky fill.
-    this.key = new THREE.DirectionalLight('#aebcff', 1.15)
+    this.key = new THREE.DirectionalLight('#c3cdff', 1.9)
     this.key.castShadow = true
     this.key.shadow.mapSize.setScalar(s.shadow)
     const c = this.key.shadow.camera
@@ -404,7 +437,7 @@ export class City {
     this.key.shadow.radius = 5
     const rim = new THREE.DirectionalLight('#ff5fae', 0.34)
     rim.position.copy(SUN_DIR).multiplyScalar(100).setY(16)
-    scene.add(this.key, this.key.target, rim, new THREE.HemisphereLight('#4c5cae', '#2b2036', 0.55), this.beam, this.beam.target)
+    scene.add(this.key, this.key.target, rim, new THREE.HemisphereLight('#7f8cc8', '#3a3346', 0.95), this.beam, this.beam.target)
     for (let i = 0; i < s.lamps; i++) {
       const l = new THREE.PointLight('#fff', 0, 20, 1.7)
       this.pool.push({ l, at: null })
@@ -435,7 +468,7 @@ export class City {
       const kits = new Map<Design | undefined, { kit: Kit; fleet: Fleet; rows: number }>()
       for (const d of new Set(LOT.map((l) => l[4]))) {
         const kit = d ? buildKit(d, model) : model
-        const fleet = new Fleet(kit, LOT.filter((l) => l[4] === d).map((l) => l[3]))
+        const fleet = new Fleet(kit, LOT.filter((l) => l[4] === d).map((l) => l[3]), this.tier === 'high' ? 21 : 12)
         scene.add(fleet.group)
         this.fleets.push(fleet)
         kits.set(d, { kit, fleet, rows: 0 })
@@ -461,12 +494,14 @@ export class City {
       this.physics = new Physics(rapier, fixed, pads, this.cars.map((c) => ({ x: c.pos.x, z: c.pos.z, yaw: c.yaw })), this.mats, s.detail)
       scene.add(this.physics.group)
     }
-    this.boids = new Boids(this.mats, s.boids, this.tier === 'high' ? 1 : 0.5)
+    this.boids = new Boids(this.mats, s.boids, this.tier === 'high' ? 0.8 : 0.36)
     scene.add(this.boids.group)
+    this.ground.hideInMirror.push(this.boids.group)
     this.drone = new Companion(this.mats)
     this.drone.reset(this.player)
     scene.add(this.drone.group)
     this.sortMaterials(() => makeMats({ panel: tx.panel, concrete: tx.concrete }))
+    for (const o of [this.boids.group, this.traffic.group, this.drone.group, ...this.maglev.cars]) movers(o)
     this.rig = new Rig(this.cam, colliders)
     this.rig.yaw = 0
     this.courier.onStart = () => {
@@ -532,6 +567,8 @@ export class City {
   private async warm() {
     const { renderer, scene, cam } = this
     const rt = new THREE.WebGLRenderTarget(32, 32, { type: THREE.HalfFloatType })
+    const seen = cam.layers.mask
+    cam.layers.enableAll()
     renderer.setRenderTarget(rt)
     const compiling = renderer.compileAsync(scene, cam)
     renderer.setRenderTarget(null)
@@ -573,6 +610,7 @@ export class City {
       draw()
       await this.drained()
     }
+    cam.layers.mask = seen
     rt.dispose()
   }
 
@@ -591,6 +629,7 @@ export class City {
     const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })
     const cube = new THREE.CubeCamera(0.5, 800, rt)
     cube.position.set(0, 7, 24)
+    cube.layers.enable(SEEN)
     scene.add(cube)
     const hidden = [this.rain, ...(this.dust ? [this.dust.mesh] : [this.motes]), this.sparks.mesh, this.spray.points, this.player.body, this.player.boardObj, this.player.halo, this.player.wake.mesh, this.drone.group, ...this.tags]
     const shown = hidden.map((o) => o.visible)
@@ -600,7 +639,7 @@ export class City {
     cube.update(renderer, scene)
     const pm = new THREE.PMREMGenerator(renderer)
     scene.environment = pm.fromCubemap(rt.texture).texture
-    scene.environmentIntensity = 1.15
+    scene.environmentIntensity = 1.5
     pm.dispose()
     rt.dispose()
     scene.remove(cube)
@@ -620,23 +659,19 @@ export class City {
       this.ao.setQualityMode('Low')
       this.composer.addPass(this.ao)
     }
-    const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1, luminanceSmoothing: 0.35, intensity: 0.85, radius: 0.78 })
+    const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1, luminanceSmoothing: 0.35, intensity: 0.42, radius: 0.62 })
     // One broken pixel fed to the blur becomes a black screen. Anything that is not a number stops here.
     const lum = bloom.luminanceMaterial
     lum.fragmentShader = lum.fragmentShader.replace(/(texel\s*=\s*texture2D\(inputBuffer,\s*vUv\);)/, '$1 texel.r = texel.r > 0.0 ? min(texel.r, 200.0) : 0.0; texel.g = texel.g > 0.0 ? min(texel.g, 200.0) : 0.0; texel.b = texel.b > 0.0 ? min(texel.b, 200.0) : 0.0;')
     const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC })
-    const grain = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false })
-    grain.blendMode.opacity.value = 0.045
-    this.composer.addPass(new EffectPass(cam, bloom, tone, new VignetteEffect({ offset: 0.28, darkness: 0.52 }), grain))
-    if (this.tier !== 'low') this.composer.addPass(new EffectPass(cam, this.tier === 'high' ? new SMAAEffect() : new FXAAEffect()))
+    this.composer.addPass(new EffectPass(cam, bloom, tone, new VignetteEffect({ offset: 0.22, darkness: 0.36 }), new Flags()))
+    this.crisp = new Crisp(this.tier !== 'high')
+    this.composer.addPass(this.crisp)
     renderer.toneMappingExposure = EXPOSURE
-    this.half = this.tier !== 'high'
-    this.rungs = LADDER.filter((r, i) => {
-      const p = LADDER[i - 1]
-      if (this.tier === 'high') return true
-      if (!i) return false
-      return i === 1 || r.scale !== p.scale || (s.mirror > 0 && r.mirror !== p.mirror)
-    })
+    this.rungs = LADDER[this.tier]
+    this.rung = START[this.tier]
+    this.half = this.rungs[this.rung].half
+    this.dprScale = this.rungs[this.rung].scale
   }
 
   /** Resizing wipes the canvas, so it waits for the start of a frame that will redraw it. */
@@ -649,16 +684,30 @@ export class City {
     this.stale = false
     const w = this.host.clientWidth || 1
     const h = this.host.clientHeight || 1
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.s.dpr) * this.dprScale)
-    this.composer.setSize(w, h)
+    this.size(w, h, Math.min(window.devicePixelRatio || 1, this.s.dpr, Math.sqrt((this.s.mp * 1e6) / (w * h))), this.dprScale)
     this.cam.aspect = w / h
     this.cam.updateProjectionMatrix()
-    const px = this.renderer.getPixelRatio() * (h / 900)
-    U.uRes.value = this.renderer.getPixelRatio() * h
+    const px = U.uRes.value / 900
     for (const o of [this.motes, ...this.scenePoints()]) {
       const m = o.material as THREE.ShaderMaterial
       if (m.uniforms?.uPx) m.uniforms.uPx.value = px
     }
+  }
+
+  /** Shown at `ratio` pixels to the CSS pixel, drawn at `scale` of that. */
+  private size(w: number, h: number, ratio: number, scale: number) {
+    const { renderer, composer } = this
+    renderer.setPixelRatio(ratio)
+    renderer.setSize(w, h)
+    const { width, height } = renderer.domElement
+    const iw = Math.max(1, Math.round(width * scale))
+    const ih = Math.max(1, Math.round(height * scale))
+    composer.inputBuffer.setSize(iw, ih)
+    composer.outputBuffer.setSize(iw, ih)
+    ;(composer as unknown as { depthRenderTarget: THREE.WebGLRenderTarget | null }).depthRenderTarget?.setSize(iw, ih)
+    for (const p of composer.passes) p.setSize(iw, ih)
+    this.crisp.setOutput(width, height)
+    U.uRes.value = ih
   }
 
   private pointsCache: THREE.Points[] | null = null
@@ -821,11 +870,11 @@ export class City {
     const w = host.clientWidth
     const h = host.clientHeight
     if (this.tier !== 'low') {
-      renderer.setPixelRatio(Math.max(renderer.getPixelRatio(), Math.min(2, 2560 / Math.max(w, h))))
-      this.composer.setSize(w, h)
+      this.stale = false
+      this.size(w, h, Math.max(renderer.getPixelRatio(), Math.min(2, 2560 / Math.max(w, h))), 1)
     }
-    // Twice: the reflection and the shadows take turns on some machines.
-    for (let i = 0; i < 2; i++) this.step(0)
+    // One for every place the camera is nudged to, so the edges come out as smooth as they get.
+    for (let i = 0; i < 16; i++) this.step(0)
     const blob = await new Promise<Blob | null>((done) => {
       renderer.domElement.toBlob(done, 'image/jpeg', 0.93)
       this.stale = true
@@ -972,6 +1021,11 @@ export class City {
     this.renderer.domElement.focus?.()
   }
 
+  setWeather(w: Weather) {
+    localStorage.setItem(WEATHER, w)
+    city.set({ weather: w })
+  }
+
   setTier(t: Tier) {
     if (t === this.tier) return
     // Feature sets differ in geometry as well as passes, so rebuild from cache.
@@ -1001,6 +1055,7 @@ export class City {
     this.trails.street.value = damp(this.trails.street.value, city.get().phase === 'intro' ? 1 : 0, 0.75, dt)
     if (force) return
     const st = city.get()
+    this.weather(dt, st.weather)
     for (const tag of this.tags) {
       tag.visible = st.phase !== 'intro'
       const d = tag.position.distanceTo(this.cam.position)
@@ -1107,14 +1162,15 @@ export class City {
     // it goes out where it was and comes up where it is needed.
     const wanted = this.poolSpots.slice(0, this.pool.length)
     for (const e of this.pool) {
-      if (e.at && wanted.includes(e.at)) e.l.intensity = damp(e.l.intensity, e.at.w * 1.7, 4, dt)
+      if (e.at && wanted.includes(e.at)) e.l.intensity = damp(e.l.intensity, Math.min(e.at.w, 8) * 1.5, 4, dt)
       else if (e.at && e.l.intensity > 0.05) e.l.intensity = damp(e.l.intensity, 0, 9, dt)
       else {
         const next = wanted.find((w) => this.pool.every((o) => o.at !== w))
         if (!next) continue
         e.at = next
         e.l.position.copy(next.p)
-        e.l.color.copy(next.c)
+        // Coloured signs tint the street; they should not paint it.
+        e.l.color.copy(next.c).lerp(PALE, 0.45)
         e.l.intensity = 0
       }
     }
@@ -1136,6 +1192,18 @@ export class City {
     }
     this.beam.intensity = damp(this.beam.intensity, c ? 150 : riding ? 70 : 0, 6, dt)
   }
+
+  /** Rain comes and goes; the street follows, quickly when it starts and slowly after. */
+  private weather(dt: number, kind: Weather) {
+    const t = U.uTime.value - SHOWER.first
+    const falling = kind === 'rain' || (kind === 'showers' && t > 0 && t % SHOWER.every < SHOWER.lasts)
+    this.pour = damp(this.pour, falling ? 1 : 0, 0.4, dt)
+    U.uRain.value = this.pour < 0.004 ? 0 : this.pour
+    U.uWet.value = damp(U.uWet.value, falling ? 1 : 0, falling ? 0.16 : 0.035, dt)
+    this.rain.visible = U.uRain.value > 0
+  }
+
+  private pour = 0
 
   private cull() {
     this.view.set(this.cam)
@@ -1243,10 +1311,17 @@ export class City {
     const shadow = this.renderer.shadowMap
     shadow.autoUpdate = shadow.needsUpdate = false
     // From the air both are small and far below, and the whole city is in view, so they can wait longer.
-    const beat = this.rig.flying ? 4 : 2
-    if (both || turn % beat === 1) this.ground.reflect(this.renderer, this.scene, this.cam)
-    shadow.needsUpdate = both || turn % beat === 0
+    if (both || turn % 4 === 1) this.ground.reflect(this.renderer, this.scene, this.cam)
+    shadow.needsUpdate = both || turn % (this.rig.flying ? 4 : 2) === 0
+    U.uFrame.value = turn % 64
+    const c = this.car
+    if (c) this.crisp.aim(this.cam, c.body.matrixWorld, CAR_HALF, CAR_MID)
+    else {
+      const { pos, yaw } = this.player
+      this.crisp.aim(this.cam, this.bodyAt.makeRotationY(yaw).setPosition(pos.x, pos.y, pos.z), city.get().board ? BIKE_HALF : WALK_HALF, WALK_MID)
+    }
     this.composer.render(dt)
+    this.crisp.rest(this.cam)
     if (this.frame.size) this.emit()
   }
 
@@ -1261,6 +1336,7 @@ export class City {
       cars: this.cars.map((c) => [c.pos.x, c.pos.z]),
       alt: this.player.pos.y,
       air: Boolean(this.car && this.car.mode !== 'road'),
+      rain: U.uRain.value,
       hit: this.hit,
       pulse: this.pulsed,
       target: this.courier.active ? this.courier.target() : null,
@@ -1303,7 +1379,7 @@ export class City {
     this.half = r.half
     if (this.ao) this.ao.enabled = r.ao
     this.ground.setQuality(r.mirror ? this.s.mirror : 0)
-    const scale = this.pixelsHelp ? r.scale : 1
+    const scale = this.pixelsHelp ? r.scale : Math.max(r.scale, 0.84)
     if (scale !== this.dprScale) {
       this.dprScale = scale
       this.resize()

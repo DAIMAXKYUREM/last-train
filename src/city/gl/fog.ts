@@ -5,7 +5,7 @@ import { SUN_DIR } from './shared'
  * Atmosphere.
  *
  * three's fog is a flat colour by camera depth. This replaces it, for every
- * material at once, with fog that pools at street level and thins with height
+ * material at once, with a thin haze that pools at street level and clears with height
  * (integrated along the view ray, so tower tops stay crisp above it), and that
  * scatters the city's own neon back: magenta over the bright districts, indigo away
  * from them, the way low cloud over Tokyo never quite goes dark.
@@ -29,7 +29,8 @@ export const FOG_GLSL = /* glsl */ `
     vec3 d = world - cam;
     float t = length(d);
     vec3 rd = d / max(t, 1e-4);
-    const float density = 0.0052;
+    // Enough to set the far towers back, not enough to wash out what you are looking at.
+    const float density = 0.0017;
     const float falloff = 0.021;
     float ky = falloff * rd.y;
     float k = abs(ky) < 1e-4 ? t : (1.0 - exp(-ky * t)) / ky;
@@ -65,8 +66,14 @@ export function installFog() {
     #endif`
   THREE.ShaderChunk.fog_fragment = /* glsl */ `
     #ifdef USE_FOG
+      // However bright a lamp is, its edge has to be able to fade. Past this it is a hard white step.
+      float peak = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b));
+      gl_FragColor.rgb *= min(1.0, (1.5 + 0.12 * peak) / max(peak, 1e-4));
       vec4 cityFogV = cityFog(vFogWorld, cameraPosition);
       gl_FragColor.rgb = mix(gl_FragColor.rgb, cityFogV.rgb, cityFogV.a);
+      #ifdef MOVER
+        gl_FragColor.a = 0.5; // for crisp.ts
+      #endif
     #endif`
 }
 

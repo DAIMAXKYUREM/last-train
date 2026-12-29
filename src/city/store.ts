@@ -38,6 +38,7 @@ export type CityState = {
   visited: string[]
   race: Race
   quality: 'high' | 'medium' | 'low'
+  weather: 'clear' | 'showers' | 'rain'
   failed: boolean
 }
 
@@ -62,6 +63,7 @@ const initial: CityState = {
   visited: [],
   race: IDLE_RACE,
   quality: 'high',
+  weather: 'showers',
   failed: false,
 }
 

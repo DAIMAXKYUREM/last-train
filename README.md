@@ -1,6 +1,6 @@
 # Shreyas Changder: a portfolio you can walk around
 
-You step off the last train into a wet, blue-hour city of the future. Each
+You step off the last train into a blue-hour city of the future. Each
 building holds one part of the résumé. Walk, take the hoverbike, drive, or fly;
 four small games come from the research.
 
@@ -36,8 +36,9 @@ through `City.frame` so nothing re-renders 60 times a second.
 
 | File in `src/city/gl/` | What it does |
 |---|---|
-| `ground.ts` | Wet streets: planar reflection, blurred by roughness and broken by ripples |
-| `pbr.ts`, `lightmap.ts`, `fog.ts` | Shared surfaces, baked street light, height fog that scatters the city's own glow |
+| `ground.ts` | Streets: puddles that come and go with the rain, and a planar reflection in them |
+| `crisp.ts` | Smooth edges and full screen resolution, gathered over several frames |
+| `pbr.ts`, `lightmap.ts`, `fog.ts` | Shared surfaces, baked street light, a thin haze far away, and a limit on how bright anything gets |
 | `neon.ts` | Japanese signs, paper lanterns and vending machines. Every sign is one draw |
 | `expressway.ts` | Raised road on floodlit piers, long-exposure light trails, rooftop beacons |
 | `landmarks.ts`, `towers.ts`, `street.ts` | The buildings |
@@ -51,7 +52,7 @@ through `City.frame` so nothing re-renders 60 times a second.
 | `flight.ts` | How low a car may fly over each building, and where it can take off or land |
 | `tour.ts` | The guided flight: its route, its pace and its camera |
 | `scatter.ts` | Instancing with culling and level of detail per copy |
-| `still.ts` | Merges everything that never moves into one mesh per surface |
+| `still.ts` | Merges everything that never moves into one mesh per surface, in ten slices so what is behind you is skipped |
 
 **If you add to it, watch draw calls, not triangles.** The frame is limited by
 how many things the CPU has to submit. Reuse the surfaces in `pbr.ts`, build
@@ -75,8 +76,16 @@ carry a fingerprint made at build time (`next.config.ts`), so replacing one is
 enough: load it with `cityFile()` and everybody gets the new version. Restart
 `npm run dev` after changing one.
 
-Quality picks itself (high, medium, low) and adjusts as it runs. It can be
-changed in the map.
+**Anything that moves by itself has to say so.** `crisp.ts` builds each picture
+partly from the ones before it. Pass a moving object to `movers()` or it will
+come out blocky. After a camera jump, call `crisp.cut()`.
+
+**A reflection gets a plainer city.** Put a costly object on layer `SEEN` and a
+simple stand-in on `MIRRORED` (`shared.ts`), as the cars do.
+
+Quality picks itself (high, medium, low) and adjusts as it runs. Quality and
+weather can be changed in the map. By default it is dry, with a shower of about
+40 seconds every five minutes.
 
 ## Deploy
 

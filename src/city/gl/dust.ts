@@ -172,7 +172,7 @@ export class Dust {
           float fast = smoothstep(1.2, 11.0, sp);
           float edge = 1.0 - smoothstep(24.0, 32.0, d);
           // Same light spread over a longer streak.
-          vC = mix(aCol * 0.55, mix(aCol, vec3(1.0, 0.92, 0.82), 0.35) * 5.5, fast) * edge * smoothstep(0.35, 1.6, d) * mix(1.0, size / len, 0.45);
+          vC = mix(aCol * 0.22, mix(aCol, vec3(1.0, 0.92, 0.82), 0.35) * 2.4, fast) * edge * smoothstep(0.35, 1.6, d) * mix(1.0, size / len, 0.45);
           vQ = position.xy; gl_Position = projectionMatrix * m;
         }`,
       fragmentShader: 'varying vec3 vC; varying vec2 vQ; void main() { gl_FragColor = vec4(vC * smoothstep(1.0, 0.0, length(vQ)), 1.0); }',

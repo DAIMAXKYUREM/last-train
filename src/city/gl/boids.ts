@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Batch, loft } from './batch'
 import { FOG_GLSL } from './fog'
 import type { Mats } from './pbr'
-import type { View } from './scatter'
+import { simplify, type View } from './scatter'
 import { damp, glow, rng, wrapAngle } from './shared'
 
 /**
@@ -155,7 +155,7 @@ export class Boids {
       this.group.add(m)
       return m
     }
-    this.meshes = model(mats, detail).map((m) => mk(m.geometry, m.material as THREE.Material, m.material === mats.ceramic))
+    this.meshes = model(mats, detail).map((m) => mk(detail > 0.5 ? m.geometry : simplify(m.geometry, 0.35, 0.05), m.material as THREE.Material, m.material === mats.ceramic))
     const streak = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -170,7 +170,7 @@ export class Boids {
       fragmentShader: /* glsl */ `${FOG_GLSL} varying float vU; varying float vW; varying vec3 vP;
         void main() {
           float k = pow(clamp(1.0 - vU, 0.0, 1.0), 2.2) * smoothstep(0.0, 0.5, 0.5 - abs(vW - 0.5));
-          gl_FragColor = vec4(vec3(1.0, 0.1, 0.045) * k * 2.6 * (1.0 - cityFog(vP, cameraPosition).a), 1.0);
+          gl_FragColor = vec4(vec3(1.0, 0.1, 0.045) * k * 1.3 * (1.0 - cityFog(vP, cameraPosition).a), 1.0);
         }`,
     })
     this.meshes.push(mk(trails(), streak, false))

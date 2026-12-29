@@ -6,7 +6,8 @@ import type { Built } from './kit'
  *
  * Nine buildings built from the same few surfaces would otherwise submit those
  * surfaces nine times over, in the reflection and again on screen. Here the
- * whole city's cladding is one mesh, its ceramic another, and so on; and the
+ * whole city's cladding is one buffer, its ceramic another, and so on, cut into
+ * slices so that only the part in front of you is drawn; and the
  * sun, which does not care what a wall is made of, gets one plain silhouette
  * per building.
  */
@@ -83,6 +84,48 @@ function silhouette(meshes: THREE.Mesh[]) {
   return shadowOnly(new THREE.Mesh(g, unseen()))
 }
 
+/** Slices of the city, like a cake with the middle cut out, so what is behind you is not drawn. */
+const SLICES = 9
+const slice = (x: number, z: number) => (x * x + z * z < 484 ? 0 : 1 + Math.min(SLICES - 1, Math.floor(((Math.atan2(z, x) + Math.PI) / (Math.PI * 2)) * SLICES)))
+
+/** One buffer for the whole surface, sorted into slices; each slice is a mesh that draws its own run of it. */
+function sliced(from: Record<string, [Float32Array, number]>, n: number, mat: THREE.Material, receive: boolean) {
+  const p = from.position[0]
+  const tris = n / 3
+  const where = new Uint8Array(tris)
+  const size = new Uint32Array(SLICES + 2)
+  for (let t = 0, i = 0; t < tris; t++, i += 9) size[(where[t] = slice((p[i] + p[i + 3] + p[i + 6]) / 3, (p[i + 2] + p[i + 5] + p[i + 8]) / 3)) + 1]++
+  for (let k = 1; k < size.length; k++) size[k] += size[k - 1]
+  const next = size.slice()
+  const to = new Uint32Array(tris)
+  for (let t = 0; t < tris; t++) to[t] = next[where[t]]++
+  const shared: Record<string, THREE.BufferAttribute> = {}
+  for (const [k, [a, w]] of Object.entries(from)) {
+    const out = new Float32Array(a.length)
+    const run = w * 3
+    for (let t = 0; t < tris; t++) for (let q = 0, i = t * run, j = to[t] * run; q < run; q++) out[j + q] = a[i + q]
+    shared[k] = new THREE.BufferAttribute(out, w)
+  }
+  const sorted = shared.position.array
+  const meshes: THREE.Mesh[] = []
+  for (let k = 0; k <= SLICES; k++) {
+    const [a, b] = [size[k], size[k + 1]]
+    if (a === b) continue
+    const g = new THREE.BufferGeometry()
+    for (const [name, attr] of Object.entries(shared)) g.setAttribute(name, attr)
+    g.setDrawRange(a * 3, (b - a) * 3)
+    const box = new THREE.Box3()
+    for (let i = a * 9; i < b * 9; i += 3) box.expandByPoint(v.set(sorted[i], sorted[i + 1], sorted[i + 2]))
+    g.boundingBox = box
+    g.boundingSphere = box.getBoundingSphere(new THREE.Sphere())
+    const m = new THREE.Mesh(g, mat)
+    m.receiveShadow = receive
+    meshes.push(m)
+  }
+  return meshes
+}
+const v = new THREE.Vector3()
+
 function fuse(meshes: THREE.Mesh[], mat: THREE.Material) {
   const n = meshes.reduce((s, m) => s + count(m), 0)
   const textured = Boolean((mat as THREE.MeshStandardMaterial).normalMap)
@@ -102,15 +145,7 @@ function fuse(meshes: THREE.Mesh[], mat: THREE.Material) {
       if (uv && a.uv) for (let q = 0; q < 2; q++) uv[w * 2 + q] = a.uv.array[k * 2 + q]
     }
   }
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3))
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3))
-  if (uv) g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
-  g.computeBoundingSphere()
-  const mesh = new THREE.Mesh(g, mat)
-  mesh.receiveShadow = meshes[0].receiveShadow
-  return mesh
+  return sliced({ position: [pos, 3], normal: [nor, 3], color: [col, 3], ...(uv ? { uv: [uv, 2] as [Float32Array, number] } : {}) }, n, mat, meshes[0].receiveShadow)
 }
 
 export function settle(parts: Built[], surfaces: Set<THREE.Material>, skip: Set<THREE.Object3D>) {
@@ -132,7 +167,7 @@ export function settle(parts: Built[], surfaces: Set<THREE.Material>, skip: Set<
     }
   }
   for (const [mat, meshes] of bins) {
-    city.add(fuse(meshes, mat))
+    city.add(...fuse(meshes, mat))
     meshes.forEach((m) => m.removeFromParent())
   }
   city.add(...shades)

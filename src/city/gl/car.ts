@@ -6,7 +6,7 @@ import { unpack } from './batch'
 import { CEILING, fence, nearestOpen, skyFloor } from './flight'
 import type { Collider, Zone } from './kit'
 import { patchPBR } from './pbr'
-import { damp, glow, U, wrapAngle } from './shared'
+import { damp, glow, MIRRORED, SEEN, U, wrapAngle } from './shared'
 import { simplify, type View } from './scatter'
 import { shadowOnly, unseen } from './still'
 
@@ -170,7 +170,8 @@ function silhouettes(kit: Kit) {
     g.setIndex(p.geo.index!.clone())
     if (at) g.translate(at.x, at.y, at.z)
     const painted = p.geo.attributes.color
-    const lit = 'isMeshBasicMaterial' in p.mat || p.mat.emissive.r + p.mat.emissive.g + p.mat.emissive.b > 1
+    // The model's rims glow a little, which from across the street would turn into four white discs.
+    const lit = 'isMeshBasicMaterial' in p.mat || (!at && p.mat.emissive.r + p.mat.emissive.g + p.mat.emissive.b > 1)
     if (painted && p.mat.vertexColors) g.setAttribute('color', painted.clone())
     else {
       const c = lit ? p.mat.emissive : p.mat.color.clone().multiplyScalar(p.mat.map ? 0.5 : 1)
@@ -186,7 +187,7 @@ function silhouettes(kit: Kit) {
     const g = l.length ? mergeGeometries(l) : null
     return g && (kit.simple ? g : simplify(g, keep, error))
   }
-  return { paint: join(bins.paint, 0.14, 0.02), trim: join(bins.trim, 0.12, 0.03), lamps: join(bins.lamps, 0.3, 0.02), all: join(every, 0.25, 0.006)! }
+  return { paint: join(bins.paint, 0.14, 0.02), trim: join(bins.trim, 0.12, 0.03), lamps: join(bins.lamps, 0.3, 0.02), all: join(every, 0.1, 0.02)! }
 }
 
 type Hub = { turn: THREE.Object3D; spin: THREE.Object3D }
@@ -210,7 +211,12 @@ export class Fleet {
   private shade: THREE.InstancedMesh
   readonly tails: THREE.Mesh[] = []
 
-  constructor(kit: Kit, paints: (string | undefined)[]) {
+  constructor(
+    kit: Kit,
+    paints: (string | undefined)[],
+    /** Metres at which the plain version takes over. */
+    private reach = 21,
+  ) {
     const n = paints.length
     const slot = (p: Part, from: Slot['from'], paint: Slot['paint'] = null, far = false): Slot => {
         const m = new THREE.InstancedMesh(p.geo, p.mat, n)
@@ -238,6 +244,10 @@ export class Fleet {
       near(),
       [...(lacquer && paint ? [slot({ geo: paint, mat: lacquer }, whole, colors, true)] : []), ...(trim ? [slot({ geo: trim, mat: plain as THREE.MeshPhysicalMaterial }, whole, null, true)] : []), ...(lamps ? [slot({ geo: lamps, mat: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }) as unknown as THREE.MeshPhysicalMaterial }, whole, null, true)] : [])],
     ]
+    // A reflection never shows more than the plain version, however close the car is.
+    this.levels.forEach((l) => l.forEach((s) => s.mesh.layers.set(SEEN)))
+    this.levels.push(this.levels[1].map((s) => slot({ geo: s.mesh.geometry, mat: s.mesh.material as Part['mat'] }, whole, s.paint)))
+    this.levels[2].forEach((s) => s.mesh.layers.set(MIRRORED))
     this.shade = shadowOnly(new THREE.InstancedMesh(all, unseen(), n))
     this.shade.frustumCulled = false
     this.group.add(this.shade)
@@ -267,7 +277,7 @@ export class Fleet {
     this.rows.forEach((r, i) => {
       const e = r.body.matrixWorld.elements
       const d = view ? Math.hypot(e[12] - view.at.x, e[14] - view.at.z) : 0
-      this.level[i] = view && !view.sees(e[12], e[13] + 0.7, e[14], 4.2) ? -1 : d > (this.level[i] === 1 ? 19 : 21) ? 1 : 0
+      this.level[i] = view && !view.sees(e[12], e[13] + 0.7, e[14], 4.2) ? -1 : d > (this.level[i] === 1 ? this.reach - 2 : this.reach) ? 1 : 0
       if (this.tails[i]) this.tails[i].visible = this.level[i] >= 0
     })
     let k = 0
@@ -281,7 +291,7 @@ export class Fleet {
       for (const { mesh, from, paint } of slots) {
         let k = 0
         this.rows.forEach((r, i) => {
-          if (this.level[i] !== l) return
+          if (l === 2 ? this.level[i] < 0 : this.level[i] !== l) return
           if (paint) mesh.setColorAt(k, paint[i])
           mesh.setMatrixAt(k++, from(r))
         })

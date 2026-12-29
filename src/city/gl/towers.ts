@@ -101,7 +101,7 @@ export function makeTowers(density: number) {
       if (clear(x, z, size * 0.7)) stack(x, z, size, height, -a + Math.PI / 2 + (rand() - 0.5) * 0.24)
     }
 
-  const geo = new THREE.BoxGeometry(1, 1, 1, 1, 24, 1).translate(0, 0.5, 0)
+  const geo = new THREE.BoxGeometry(1, 1, 1, 1, 14, 1).translate(0, 0.5, 0)
   const n = list.length
   const mesh = new THREE.InstancedMesh(geo, undefined, n)
   const aSize = new Float32Array(n * 3)
@@ -170,12 +170,13 @@ export function makeTowers(density: number) {
           float bx = id.x + floor(h21(vec2(id.y, seed + 8.0)) * 7.0);
           vec3 tn = h23(vec2(floor(bx / bays), id.y * 3.1 + seed));
           vec3 h = h23(id + seed);
-          float late = 0.24 + 0.36 * step(0.55, h21(vec2(id.y, seed)));
+          // Most offices have gone home: the skyline is a backdrop, and the plaza is what you came to see.
+          float late = 0.13 + 0.24 * step(0.68, h21(vec2(id.y, seed)));
           float lit = step(tn.x, late) * step(h.x, 0.94);
           // Mostly office tubes, some homes, and the odd karaoke floor.
           vec3 lamp = mix(vec3(1.0, 0.72, 0.44), vec3(0.86, 0.94, 1.0), smoothstep(0.22, 0.48, tn.y));
           lamp = mix(lamp, tn.x < 0.12 ? vec3(1.0, 0.28, 0.62) : vec3(0.30, 0.78, 1.0), step(0.93, tn.y));
-          float power = lit * (0.45 + 1.0 * tn.z * tn.z);
+          float power = lit * (0.34 + 0.62 * tn.z * tn.z);
           vec3 rd = normalize(vEyeL);
           vec3 rr = vec3((xf ? rd.z : rd.x) / (bays * cell.x), rd.y / cell.y, abs(xf ? rd.x : rd.z) / 7.0);
           vec3 inside = room(vec2((mod(bx, bays) + fr.x) / bays, (fr.y - sill) / (0.955 - sill)), rr, bays, tn.z, lamp) * power * 1.25;
@@ -183,7 +184,7 @@ export function makeTowers(density: number) {
           float blind = step(1.0 - 0.75 * h.y * h.y * step(0.6, h.z), fr.y);
           inside = mix(inside, lamp * power * 0.16 * (0.75 + 0.25 * sin(fr.y * 150.0) * step(fw.y, 0.012)), blind);
           vec3 flatCol = lamp * power * 0.36;
-          vec3 avg = vec3(0.88, 0.84, 1.0) * 0.062;
+          vec3 avg = vec3(0.92, 0.88, 1.0) * 0.024;
           tEmit = mix(avg, mix(flatCol, inside, smoothstep(0.5, 0.14, max(fw.x, fw.y))) * pane, fine);
           diffuseColor.rgb = mix(hull, vec3(0.010, 0.014, 0.020), pane * fine);
           tRough = mix(0.40, 0.05, pane * fine + (1.0 - fine) * 0.6);
@@ -192,13 +193,13 @@ export function makeTowers(density: number) {
           tTilt = (h - 0.5) * 0.03 * pane * fine;
           // Light bands every so many floors, and lit corners on some towers.
           float every = floor(mix(9.0, 22.0, fs.x));
-          float band = step(mod(id.y, every), 0.5) * step(0.45, fs.y);
+          float band = step(mod(id.y, every), 0.5) * step(0.80, fs.y);
           vec3 bandCol = fs.z < 0.28 ? vec3(0.25, 0.80, 1.0) : fs.z < 0.52 ? vec3(1.0, 0.16, 0.52) : fs.z < 0.70 ? vec3(1.0, 0.14, 0.10) : fs.z < 0.86 ? vec3(0.62, 0.34, 1.0) : vec3(1.0, 0.72, 0.34);
-          tEmit = mix(tEmit, bandCol * 1.5 * smoothstep(0.45, 0.5, fr.y) * (1.0 - smoothstep(0.62, 0.67, fr.y)), band * fine);
-          tEmit += bandCol * band * (1.0 - fine) * 0.12;
-          float corner = smoothstep(0.490, 0.495, abs(along)) * step(0.80, fs.x);
-          tEmit += bandCol * corner * 1.9;
-          tEmit += bandCol * smoothstep(0.55, 0.3, vS.y - vL.y) * step(0.62, fs.y) * 1.1;
+          tEmit = mix(tEmit, bandCol * 0.9 * smoothstep(0.45, 0.5, fr.y) * (1.0 - smoothstep(0.62, 0.67, fr.y)), band * fine);
+          tEmit += bandCol * band * (1.0 - fine) * 0.07;
+          float corner = smoothstep(0.490, 0.495, abs(along)) * step(0.91, fs.x);
+          tEmit += bandCol * corner * 1.1;
+          tEmit += bandCol * smoothstep(0.55, 0.3, vS.y - vL.y) * step(0.86, fs.y) * 0.8;
         } else { tRough = 0.7; diffuseColor.rgb = hull * 0.8; }`,
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = tRough;')
@@ -208,6 +209,8 @@ export function makeTowers(density: number) {
   })
   mesh.material = mat
   mesh.frustumCulled = false
+  // Last but for the sky: every pixel of it traces a room, and most of it is behind something.
+  mesh.renderOrder = 6
   mesh.receiveShadow = false
   mesh.castShadow = false
   return { mesh, count: n, list }

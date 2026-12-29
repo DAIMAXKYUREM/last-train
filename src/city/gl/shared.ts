@@ -6,6 +6,10 @@ export const U = {
   /** Height of the picture in pixels. */
   uRes: { value: 900 },
   uLightMap: { value: null as THREE.Texture | null },
+  /** How hard it is raining, and how wet that has left the street. Both 0 to 1. */
+  uRain: { value: 0 },
+  uWet: { value: 0 },
+  uFrame: { value: 0 },
 }
 
 /** Metres covered by the baked light map, centred on the origin. */
@@ -13,6 +17,10 @@ export const LIGHT_EXTENT = 230
 
 /** Where the last of the sun is, just under the skyline to the north-east. */
 export const SUN_DIR = new THREE.Vector3(0.52, 0.045, -0.85).normalize()
+
+/** Layers a camera can look at. 0 is everything; the other two are for things that get a plainer stand-in when reflected. */
+export const SEEN = 1
+export const MIRRORED = 2
 
 export const srgb = (hex: string) => new THREE.Color(hex)
 

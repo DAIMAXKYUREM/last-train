@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { BOUND, PLACES, RING, ROAD_HALF } from '../places'
 import { Batch, sweep, unpack } from './batch'
 import { canvasTex, screenMat, textCanvas } from './holo'
@@ -33,6 +34,23 @@ const free = (x: number, z: number, pad: number) =>
 
 const parts = (g: THREE.Group): Part[] => (g.children as THREE.Mesh[]).map((m) => ({ geo: m.geometry, mat: m.material as THREE.Material, cast: m.castShadow }))
 
+/** A six-sided block with its corners and edges eased, as poured concrete has. */
+function eased(rad: number, y0: number, y1: number, bevel: number) {
+  const s = new THREE.Shape()
+  const at = (i: number) => new THREE.Vector2(Math.sin((i / 6) * Math.PI * 2), Math.cos((i / 6) * Math.PI * 2)).multiplyScalar(rad - bevel)
+  for (let i = 0; i < 6; i++) {
+    const [a, b, c] = [at(i), at(i + 1), at(i + 2)]
+    const from = b.clone().lerp(a, 0.14)
+    const to = b.clone().lerp(c, 0.14)
+    if (i) s.lineTo(from.x, from.y)
+    else s.moveTo(from.x, from.y)
+    s.quadraticCurveTo(b.x, b.y, to.x, to.y)
+  }
+  s.closePath()
+  const g = new THREE.ExtrudeGeometry(s, { depth: y1 - y0 - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 5 })
+  return toCreasedNormals(g.translate(0, 0, y0 + bevel).rotateX(-Math.PI / 2), 0.7)
+}
+
 export function buildStreet(mats: Mats, models: { tree: GLTF | null; fern: GLTF | null }, detail: number, neon: Neon, keepClear: [number, number, number][]): Built {
   const group = new THREE.Group()
   const scatter: Scatter[] = []
@@ -58,12 +76,15 @@ export function buildStreet(mats: Mats, models: { tree: GLTF | null; fern: GLTF 
   const lampG = lampB.build(mats)
   const lampXf: THREE.Matrix4[] = []
   const extras = new Batch()
+  let masts = 0
   const lamp = (x: number, z: number, tx: number, tz: number) => {
     const rot = Math.atan2(tx - x, tz - z)
     lampXf.push(xf(x, 0, z, rot))
     colliders.push({ t: 'circle', x, z, r: 0.34, h: 6 })
     lights.push({ x: x + Math.sin(rot) * 1.8, z: z + Math.cos(rot) * 1.8, h: 6.2, color: new THREE.Color('#dfe7ff'), power: 8 })
-    // A lit sign on every mast, square to the road so you read them as you go.
+    const top = new THREE.Vector3(x + Math.sin(rot) * 0.12, 5.15, z + Math.cos(rot) * 0.12)
+    // A lit sign on every third mast, square to the road so you read them as you go.
+    if (masts++ % 3) return top
     const c = neon.pick('tall')
     const y = 3.95
     const px = x + Math.sin(rot) * 0.66
@@ -71,7 +92,7 @@ export function buildStreet(mats: Mats, models: { tree: GLTF | null; fern: GLTF 
     neon.sign(extras, c, new THREE.Matrix4().makeRotationY(rot + Math.PI / 2).setPosition(px, y, pz), 0.74, 2.96, true)
     for (const k of [-1, 1]) extras.add('metal', new THREE.BoxGeometry(0.03, 0.03, 0.36), { matrix: xf(x + Math.sin(rot) * 0.2, y + k * 1.2, z + Math.cos(rot) * 0.2, rot) })
     neon.light(c, px, pz, 3, 5)
-    return new THREE.Vector3(x + Math.sin(rot) * 0.12, 5.15, z + Math.cos(rot) * 0.12)
+    return top
   }
   const spans: [THREE.Vector3, THREE.Vector3][] = []
   for (const p of spokes) {
@@ -101,13 +122,13 @@ export function buildStreet(mats: Mats, models: { tree: GLTF | null; fern: GLTF 
     if (distToSpokes(x, z) > ROAD_HALF + 1 && PLACES.every((q) => q.id === 'reactor' || Math.hypot(q.x - x, q.z - z) > q.court + 0.4)) lamp(x, z, Math.cos(a) * RING.r, Math.sin(a) * RING.r)
   }
   put(new Scatter(lampXf, [{ from: 0, parts: parts(lampG) }]))
-  put(lanterns(mats, extras, spans, detail > 0.5 ? 1.45 : 2.4))
+  put(lanterns(mats, extras, spans, detail > 0.5 ? 2.1 : 2.8))
   hang(spans)
 
   /* Planters: hexagonal, lit under the lip, real trees and ferns inside. */
   const potB = new Batch()
   const hex = (rad: number, y0: number, y1: number, mat: 'concrete' | 'hull' | 'stone') => potB.cyl(mat, rad, rad * 0.94, y1 - y0, [0, (y0 + y1) / 2, 0], { seg: 6 })
-  hex(1.72, 0.1, 0.62, 'concrete')
+  potB.add('concrete', eased(1.72, 0.1, 0.63, 0.05))
   hex(1.46, 0.6, 0.63, 'stone')
   hex(1.5, 0, 0.12, 'hull')
   potB.torus('neon', 1.6, 0.018, [0, 0.085, 0], { seg: 6, tube: 5, rot: [Math.PI / 2, 0, Math.PI / 6], color: glow('#ffd2a0', 5) })
@@ -190,7 +211,7 @@ export function buildStreet(mats: Mats, models: { tree: GLTF | null; fern: GLTF 
       })
       const thin = (keep: number, error: number) => full.map((f) => ({ ...f, geo: simplify(f.geo, keep, error) }))
       const [near, mid, far] = small ? [0.42, 0.12, 0.03] : [1, 0.4, 0.13]
-      const at = small ? [6, 17] : [17, 38]
+      const at = small ? [6, 17] : detail > 0.9 ? [17, 38] : [10, 24]
       const s = put(
         new Scatter(
           spots,

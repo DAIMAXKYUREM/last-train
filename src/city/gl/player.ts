@@ -315,7 +315,7 @@ export class Player {
     const lift = this.pos.y - ground
     this.halo.visible = this.ride > 0.02
     this.halo.position.y = 0.035 - lift
-    this.halo.material.opacity = (this.ride * 0.2) / (1 + lift * 2.2)
+    this.halo.material.opacity = (this.ride * 0.07) / (1 + lift * 2.2)
     this.body.position.set(0, 0, 0)
     this.body.rotation.set(mix(this.heave, tip, this.ride), 0, this.lean)
     this.pose(dt, hover)

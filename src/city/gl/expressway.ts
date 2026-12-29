@@ -116,7 +116,7 @@ const FRAG = /* glsl */ `
     float edge = clamp(1.0 - abs(vAcross * 2.0 - 1.0), 0.0, 1.0);
     // Up close a trail is just a bar of paint, so it lets go before it reaches the lens.
     float near = mix(1.0, smoothstep(3.0, 16.0, distance(vW, cameraPosition)), vLook.w);
-    float on = near * (0.10 + streak) * edge * vThin * vLook.z * mix(1.0, uStreet, vLook.w);
+    float on = near * (0.10 + streak) * edge * vThin * vLook.z * mix(mix(0.36, 1.0, uStreet), uStreet, vLook.w);
     vec3 c = vRun.z * 0.0 + (vLook.x > 0.5 ? vec3(1.0, 0.055, 0.03) : vec3(0.78, 0.89, 1.0));
     vec4 fog = cityFog(vW, cameraPosition);
     gl_FragColor = vec4(c * on * (1.0 - fog.a * 0.72), 1.0);

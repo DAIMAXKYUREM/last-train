@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Batch, sweep } from './batch'
 import type { Built } from './kit'
@@ -87,15 +88,15 @@ export class Neon {
   vending(b: Batch, x: number, z: number, rot: number, color: string) {
     const m = pose(x, 0, z, rot)
     const at = (dx: number, dy: number, dz: number) => m.clone().multiply(new THREE.Matrix4().makeTranslation(dx, dy, dz))
-    b.add('ceramic', new THREE.BoxGeometry(1.04, 1.94, 0.74), { matrix: at(0, 1.03, 0), color: new THREE.Color(color) })
+    b.add('ceramic', new RoundedBoxGeometry(1.04, 1.94, 0.76, 3, 0.055), { matrix: at(0, 1.03, 0), color: new THREE.Color(color) })
     b.add('hull', new THREE.BoxGeometry(0.98, 0.1, 0.68), { matrix: at(0, 0.05, 0) })
     b.add('hull', new THREE.BoxGeometry(0.96, 1.84, 0.05), { matrix: at(0, 1.03, -0.375) })
-    this.face(VENDING, 0.92, 1.84, at(0, 1.03, 0.378))
+    this.face(VENDING, 0.9, 1.8, at(0, 1.03, 0.386))
     this.light(VENDING, x + Math.sin(rot) * 1.1, z + Math.cos(rot) * 1.1, 1.5, 4.5)
   }
 
   mesh() {
-    const m = new THREE.Mesh(mergeGeometries(this.faces)!, new THREE.MeshBasicMaterial({ map: this.atlas, color: new THREE.Color(1.75, 1.75, 1.75), toneMapped: false }))
+    const m = new THREE.Mesh(mergeGeometries(this.faces)!, new THREE.MeshBasicMaterial({ map: this.atlas, color: new THREE.Color(1.05, 1.05, 1.05), toneMapped: false }))
     m.name = 'signs'
     m.frustumCulled = false
     return m
@@ -113,8 +114,8 @@ function paper(around: number, up: number) {
   const g = new THREE.LatheGeometry(pts, around)
   const p = g.attributes.position
   const c = new Float32Array(p.count * 3)
-  const edge = glow('#c4160c', 0.7)
-  const core = glow('#ff5a26', 2.5)
+  const edge = glow('#b8180c', 0.5)
+  const core = glow('#ff6a30', 1.15)
   const mix = new THREE.Color()
   for (let i = 0; i < p.count; i++) {
     mix.copy(edge).lerp(core, Math.pow(1 - Math.min(1, Math.abs(p.getY(i)) / 0.25), 0.8)).toArray(c, i * 3)
@@ -158,6 +159,7 @@ export function dressTowers(neon: Neon, mats: Mats, towers: Tower[], bound: numb
     const put = (side: number, y: number, ahead: number) => ({ x: t.x + inX * (out + ahead) + Math.cos(rot) * side, y, z: t.z + inZ * (out + ahead) - Math.sin(rot) * side })
     if (near) {
       for (const s of [-1, 1]) {
+        if (r() < 0.5) continue
         let y = 10.4 + r() * 1.5
         while (y < Math.min(t.h - 3, 30)) {
           const w = 1.7 + r() * 1.3
@@ -176,7 +178,7 @@ export function dressTowers(neon: Neon, mats: Mats, towers: Tower[], bound: numb
       const c = neon.pick('wide')
       neon.sign(b, c, pose(p.x, p.y, p.z, rot), w, w / 3, false, 0.4)
       neon.light(c, p.x + inX * 5, p.z + inZ * 5, 5, 7)
-    } else if (r() < 0.75) {
+    } else if (r() < 0.3) {
       const w = 5 + r() * 3.5
       const h = w * 4
       if (h + 8 > t.h) continue

@@ -171,6 +171,7 @@ export function buildMaglev(mats: Mats) {
   const q = V(0, 0, 0)
   return {
     group,
+    cars,
     track,
     /** Floodlights at the foot of each pier. */
     lights: piers,

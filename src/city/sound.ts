@@ -1,13 +1,14 @@
 import type { Frame } from './City'
 
 /**
- * Rain, footsteps and an electric motor, synthesised on the spot: nothing to
+ * Rain when it falls, footsteps and an electric motor, synthesised on the spot: nothing to
  * download and nothing to license. Off until asked for.
  */
 export class Sound {
   private ctx: AudioContext
   private out: GainNode
   private hum: GainNode
+  private rain: GainNode
   private osc: OscillatorNode[] = []
   private noise: AudioBuffer
   private walked = 0
@@ -23,6 +24,9 @@ export class Sound {
     this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate)
     const d = this.noise.getChannelData(0)
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
+    this.rain = c.createGain()
+    this.rain.gain.value = 0
+    this.rain.connect(this.out)
     for (const [type, freq, level] of [['highpass', 1800, 0.022], ['lowpass', 420, 0.05]] as const) {
       const s = c.createBufferSource()
       s.buffer = this.noise
@@ -32,7 +36,8 @@ export class Sound {
       f.frequency.value = freq
       const g = c.createGain()
       g.gain.value = level
-      s.connect(f).connect(g).connect(this.out)
+      // The low one is the city itself, which never stops.
+      s.connect(f).connect(g).connect(type === 'highpass' ? this.rain : this.out)
       s.start()
     }
     this.hum = c.createGain()
@@ -85,6 +90,7 @@ export class Sound {
     const v = f.speed
     if (f.hit > 1.5) this.thump(f.hit)
     if (f.pulse) this.thump(12)
+    this.rain.gain.setTargetAtTime(f.rain, t, 0.4)
     const on = mode === 'car' ? 0.035 + v * 0.0016 : mode === 'board' ? Math.min(0.03, v * 0.004) : 0
     this.hum.gain.setTargetAtTime(on, t, 0.12)
     const base = mode === 'car' ? (f.air ? 104 + v * 6 : 46 + v * 11) : 120 + v * 14

@@ -18,9 +18,9 @@ export function makeRain(count: number) {
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    uniforms: { uTime: U.uTime, uAmount: { value: 1 } },
+    uniforms: { uTime: U.uTime, uAmount: U.uRain },
     vertexShader: /* glsl */ `
-      attribute vec4 aSeed; uniform float uTime; varying float vA; varying vec2 vUv;
+      attribute vec4 aSeed; uniform float uTime, uAmount; varying float vA; varying vec2 vUv;
       void main() {
         vec3 box = vec3(44.0, 22.0, 44.0);
         float sp = 15.0 + 6.0 * aSeed.w;
@@ -30,14 +30,14 @@ export function makeRain(count: number) {
         vec3 dir = normalize(vel);
         vec3 side = normalize(cross(dir, p - cameraPosition));
         float dist = length(p - cameraPosition);
-        p += dir * position.y * -0.62 + side * position.x * (0.0035 + dist * 0.00042);
+        p += dir * position.y * -0.5 + side * position.x * (0.0022 + dist * 0.00034);
         vUv = position.xy;
-        vA = smoothstep(0.6, 3.0, dist) * smoothstep(22.0, 9.0, dist) * step(0.02, p.y);
+        vA = step(aSeed.w, uAmount) * smoothstep(1.6, 5.0, dist) * smoothstep(22.0, 9.0, dist) * step(0.02, p.y);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      varying float vA; varying vec2 vUv; uniform float uAmount;
-      void main() { float a = vA * (1.0 - abs(vUv.x)) * sin(vUv.y * 3.14159); gl_FragColor = vec4(vec3(0.62, 0.72, 0.9) * a * 0.20 * uAmount, 1.0); }`,
+      varying float vA; varying vec2 vUv;
+      void main() { float a = vA * (1.0 - abs(vUv.x)) * sin(vUv.y * 3.14159); gl_FragColor = vec4(vec3(0.62, 0.72, 0.9) * a * 0.17, 1.0); }`,
   })
   const mesh = new THREE.Mesh(g, mat)
   mesh.frustumCulled = false
@@ -78,7 +78,7 @@ export function makeMotes(count: number, colors: THREE.Color[]) {
       }`,
     fragmentShader: /* glsl */ `
       varying vec3 vC;
-      void main() { float r = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vC * smoothstep(0.5, 0.0, r) * 1.6, 1.0); }`,
+      void main() { float r = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vC * smoothstep(0.5, 0.0, r) * 0.6, 1.0); }`,
   })
   const pts = new THREE.Points(g, mat)
   pts.frustumCulled = false

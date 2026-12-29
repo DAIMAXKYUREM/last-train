@@ -183,10 +183,11 @@ export function hana(ctx: Ctx): Built {
           const rad = out - cup
           o.set(Math.cos(ang) * rad, y + across * across * 0.5 * v, Math.sin(ang) * rad)
         }
-        const g = shell(petal, 28, 56, 0.05)
+        const [nu, nv] = ctx.detail > 0.9 ? [24, 44] : [14, 26]
+        const g = shell(petal, nu, nv, 0.05)
         const uv = new Float32Array(g.attributes.position.count * 2)
         // Front and back faces are the same grid twice.
-        for (let k = 0; k < uv.length / 2; k++) uv.set([(k % 29) / 28, (Math.floor(k / 29) % 57) / 56], k * 2)
+        for (let k = 0; k < uv.length / 2; k++) uv.set([(k % (nu + 1)) / nu, (Math.floor(k / (nu + 1)) % (nv + 1)) / nv], k * 2)
         g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
         petals.push(g)
         const rib: THREE.Vector3[] = []
@@ -196,7 +197,7 @@ export function hana(ctx: Ctx): Built {
           o.multiply(V(0.985, 1, 0.985)).add(V(0, 0.06, 0))
           rib.push(o)
         }
-        b.add('neon', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rib), 80, 0.022, 6), { color: glow(place.accent, 3.4) })
+        b.add('neon', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rib), 44, 0.022, 5), { color: glow(place.accent, 3.4) })
       }
 
     const bloom = mergeGeometries(petals)!
@@ -216,9 +217,9 @@ export function hana(ctx: Ctx): Built {
     const profile = [
       [0.0, -0.09], [0.9, -0.09], [0.985, -0.06], [1.0, 0], [0.985, 0.06], [0.9, 0.09], [0.0, 0.09],
     ].map(([x, y]) => new THREE.Vector2(x, y))
-    const discs = new THREE.InstancedMesh(new THREE.LatheGeometry(profile, 72), ctx.mats.metal, N)
+    const discs = new THREE.InstancedMesh(new THREE.LatheGeometry(profile, 32), ctx.mats.metal, N)
     const rims = new THREE.InstancedMesh(
-      new THREE.TorusGeometry(1.005, 0.018, 6, 96).rotateX(Math.PI / 2),
+      new THREE.TorusGeometry(1.005, 0.018, 3, 32).rotateX(Math.PI / 2),
       new THREE.ShaderMaterial({
         uniforms: { uTime: U.uTime, uCol: { value: new THREE.Color(place.accent) } },
         vertexShader: `varying float vY; varying vec3 vW; void main() { vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vW = w.xyz; vY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }`,
