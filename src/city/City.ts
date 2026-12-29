@@ -83,11 +83,12 @@ const EXPOSURE = 1.25
 
 /** Where the cars are parked: x, z, heading, paint, and which car. The first is the one the tour takes. */
 const LOT: [number, number, number, string?, Design?][] = [
-  [6.2, 41.2, -0.28],
+  [13.2, 41, -0.45],
   [-29, -14.4, 2.02, '#8c1f2b'],
   [30.5, 33.5, -2.3, '#1f3d5c'],
-  [8.2, 50, -0.6, '#dd6410', 'cab'],
-  [-14.6, 43.6, 0.75, '#d5dae2', 'blade'],
+  // These two stand either side of the avenue, where you see them as you step off the train.
+  [6.9, 43.4, -0.35, '#dd6410', 'cab'],
+  [-8.9, 42.2, 0.55, '#d5dae2', 'blade'],
 ]
 
 const EXIT: Zone = { id: 'car-exit', x: 0, z: 0, r: 0, label: 'Get out', kind: 'car', target: '' }
