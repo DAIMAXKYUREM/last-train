@@ -33,8 +33,8 @@ export function makeSky(tex: THREE.Texture) {
         vec2 uv = vec2(fract(a / 6.2831853 + 0.5), 1.0 - v * (2048.0 / 1152.0));
         vec3 c = textureLod(uSky, uv, 0.0).rgb;
         float lum = dot(c, vec3(0.3, 0.59, 0.11));
-        c = mix(vec3(lum), c, 1.35);
-        c = pow(max(c, 0.0), vec3(1.55)) * vec3(0.46, 0.45, 0.66);
+        c = mix(vec3(lum), c, 0.55);
+        c = pow(max(c, 0.0), vec3(1.55)) * vec3(0.31, 0.27, 0.57);
         float up = smoothstep(0.0, 0.75, d.y);
         c *= mix(1.0, 0.24, up);
         // Stars

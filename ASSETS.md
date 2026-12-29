@@ -149,6 +149,7 @@ Use BOOTH for reference. If a paid interior with legible terms is wanted,
 | Saira | Google Fonts via `next/font` | SIL Open Font License 1.1 |
 | Zen Kaku Gothic New | Google Fonts via `next/font` | SIL Open Font License 1.1 |
 | JetBrains Mono | Google Fonts via `next/font` | SIL Open Font License 1.1 |
+| Dela Gothic One, RocknRoll One, Reggae One, Yusei Magic, Potta One, Shippori Mincho B1, DotGothic16, M PLUS Rounded 1c | Google Fonts, drawn once into `public/city/signs.webp`; the fonts themselves are not shipped | SIL Open Font License 1.1 |
 
-All are self-hosted at build time by `next/font` — no runtime request to
+The first three are self-hosted at build time by `next/font` — no runtime request to
 Google, and nothing to attribute in the UI.

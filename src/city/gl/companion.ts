@@ -49,6 +49,15 @@ export class Companion {
     const k = 3.2 + p.speed * 0.8
     this.pos.x = damp(this.pos.x, tx, k, dt)
     this.pos.z = damp(this.pos.z, tz, k, dt)
+    // Turn quickly and the straight line to the other shoulder runs through your chest. Go round.
+    const ox = this.pos.x - p.pos.x
+    const oz = this.pos.z - p.pos.z
+    const od = Math.hypot(ox, oz)
+    if (od < 0.72) {
+      const b = od > 1e-3 ? Math.atan2(ox, oz) : a
+      this.pos.x = p.pos.x + Math.sin(b) * 0.72
+      this.pos.z = p.pos.z + Math.cos(b) * 0.72
+    }
     this.pos.y = damp(this.pos.y, p.pos.y + (this.talking ? 1.5 : 1.72) + (p.speed > 8 ? 0.35 : 0), 4, dt)
     this.group.position.set(this.pos.x, this.pos.y + Math.sin(t * 1.9) * 0.045, this.pos.z)
     const want = this.talking ? Math.atan2(cam.position.x - this.pos.x, cam.position.z - this.pos.z) : p.yaw + Math.sin(t * 0.6) * 0.5

@@ -70,7 +70,7 @@ export class Batch {
       m4.compose(new THREE.Vector3(...(opts.at ?? [0, 0, 0])), q, sv)
     }
     g.applyMatrix4(m4)
-    if (mat === 'hull' || mat === 'concrete') boxProject(g)
+    if (mat === 'hull' || mat === 'concrete' || mat === 'flood') boxProject(g)
     const c = opts.color ?? WHITE
     const n = g.attributes.position.count
     const col = new Float32Array(n * 3)

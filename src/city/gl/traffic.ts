@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { Batch, sweep } from './batch'
+import { pier, TEAL } from './expressway'
 import { canvasTex } from './holo'
+import type { FixedLight } from './lightmap'
 import { patchPBR, type Mats } from './pbr'
 import { glow, rng } from './shared'
 
@@ -83,11 +85,12 @@ export function buildMaglev(mats: Mats) {
   }
   for (const s of [-1, 1]) b.add('neon', new THREE.TubeGeometry(rail(s * 0.78, -0.12), 700, 0.035, 5, true), { color: glow('#ffb35c', 3.4) })
   const n = Math.round(len / 15)
+  const piers: FixedLight[] = []
   for (let i = 0; i < n; i++) {
     const p = track.getPointAt(i / n)
     if (p.z > 60 && Math.abs(p.x) < 24) continue
-    b.cyl('hull', 0.34, 0.75, p.y - 0.3, [p.x, (p.y - 0.3) / 2, p.z], { seg: 20 })
-    b.box('hull', [2.6, 0.4, 1], [p.x, p.y - 0.5, p.z], { r: 0.1 })
+    pier(b, new THREE.Matrix4().makeRotationY(-Math.atan2(p.z, p.x)).setPosition(p.x, 0, p.z), p.y - 0.3, 0.52, 1.35, 0.95)
+    piers.push({ x: p.x * 0.97, z: p.z * 0.97, h: 3, color: new THREE.Color(TEAL), power: 7 })
   }
   group.add(b.build(mats, { cast: false }))
 
@@ -164,6 +167,8 @@ export function buildMaglev(mats: Mats) {
   return {
     group,
     track,
+    /** Floodlights at the foot of each pier. */
+    lights: piers,
     update(dt: number) {
       const head = track.getPointAt(s % 1, p)
       const near = Math.hypot(head.x, head.z - 77)

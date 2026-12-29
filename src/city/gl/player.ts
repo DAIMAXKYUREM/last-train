@@ -57,11 +57,30 @@ const mix = THREE.MathUtils.lerp
 export type Input = { x: number; y: number; board: boolean; jump: boolean }
 export type Pad = { x: number; z: number; r?: number; hw?: number; hd?: number; rot?: number; h: number }
 
+function halo() {
+  const c = document.createElement('canvas')
+  c.width = c.height = 128
+  const ctx = c.getContext('2d')!
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64)
+  g.addColorStop(0, 'rgba(255,255,255,0.75)')
+  g.addColorStop(0.35, 'rgba(255,255,255,0.32)')
+  g.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 128, 128)
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.9, 3.1).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: '#45cfff', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }),
+  )
+  m.visible = false
+  return m
+}
+
 export class Player {
   readonly root = new THREE.Group()
   readonly body = new THREE.Group()
   readonly boardObj = new THREE.Group()
-  readonly light = new THREE.PointLight('#7fe7ff', 0, 7, 1.8)
+  /** What the board throws on the road. Paint, not a lamp: a real light at your feet burns out your legs. */
+  readonly halo = halo()
   pos = new THREE.Vector3()
   vel = new THREE.Vector3()
   yaw = Math.PI
@@ -90,7 +109,7 @@ export class Player {
     private colliders: Collider[],
     private pads: Pad[],
   ) {
-    this.root.add(this.body, this.boardObj, this.light)
+    this.root.add(this.body, this.boardObj, this.halo)
     if (vrm) {
       this.body.add(vrm.scene)
       vrm.scene.traverse((o) => {
@@ -117,7 +136,6 @@ export class Player {
     }
     b.box('neon', [0.02, 0.012, 1.15], [0, 0.155, 0], { color: glow('#7fe7ff', 6) })
     this.boardObj.add(b.build(mats))
-    this.light.position.set(0, 0.35, 0)
   }
 
   place(x: number, z: number, yaw: number) {
@@ -262,7 +280,10 @@ export class Player {
     this.boardObj.position.y = hover - (1 - this.ride) * 0.25
     this.boardObj.scale.setScalar(Math.max(0.001, this.ride))
     this.boardObj.rotation.set(-this.air * 0.2, 0, this.lean)
-    this.light.intensity = 9 * this.ride
+    const lift = this.pos.y - ground
+    this.halo.visible = this.ride > 0.02
+    this.halo.position.y = 0.035 - lift
+    this.halo.material.opacity = (this.ride * 0.62) / (1 + lift * 2.2)
     this.body.position.set(0, this.ride * (hover + 0.215), 0)
     this.body.rotation.set(this.heave, 0, this.lean * 0.9)
     this.pose(dt)
@@ -277,7 +298,7 @@ export class Player {
     this.landed = 0
     this.stepped = false
     this.boardObj.visible = false
-    this.light.intensity = 0
+    this.halo.visible = false
     this.pos.copy(car.pos)
     this.vel.copy(car.vel)
     this.speed = Math.abs(car.speed)

@@ -51,9 +51,10 @@ export function readCar(gltf: GLTF): Kit {
       emissiveMap: base.emissiveMap,
     })
     // Real transmission would re-render the whole city once a frame for a windscreen.
-    if (/glass/i.test(c.name)) Object.assign(c, { transparent: true, opacity: 0.26, roughness: 0.03, color: new THREE.Color('#0b1016') })
+    if (/glass/i.test(c.name)) Object.assign(c, { transparent: true, opacity: 0.26, roughness: 0.14, color: new THREE.Color('#0b1016') })
     if (/paint/i.test(c.name)) {
       c.clearcoat = 1
+      c.clearcoatRoughness = 0.13 // a mirror finish turns every lamp into a ball of light
       c.normalScale.setScalar(0.16) // flakes you notice up close, not glitter
     }
     if (/paint 1/i.test(c.name)) c.color.set('#aeb6c2')

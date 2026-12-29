@@ -23,6 +23,8 @@ const CRATE = 0.32
 const ORB = 0.36
 
 export class Physics {
+  /** Where the crates are stacked: x, z, heading. */
+  static readonly WALLS: [number, number, number][] = [[-6.4, 34, 0.35], [24, 49, -0.7], [-39.5, -8, 1.5], [41, -14, 1.2]]
   readonly group = new THREE.Group()
   private world: RAPIER.World
   private items: Item[] = []
@@ -84,10 +86,11 @@ export class Physics {
           spots.push({ kind: 'crate', x: x + Math.cos(yaw) * o, y: CRATE + 0.005 + row * (CRATE * 2 + 0.004), z: z - Math.sin(yaw) * o, yaw })
         }
     }
-    wall(-6.4, 34, 0.35, density > 0.6 ? 5 : 3)
-    wall(24, 49, -0.7, density > 0.6 ? 5 : 3)
-    wall(-39.5, -8, 1.5, 4)
-    if (density > 0.6) wall(41, -14, 1.2, 5)
+    const [south, workshop, west, east] = Physics.WALLS
+    wall(...south, density > 0.6 ? 5 : 3)
+    wall(...workshop, density > 0.6 ? 5 : 3)
+    wall(...west, 4)
+    if (density > 0.6) wall(...east, 5)
     for (let i = 0; i < 9; i++) {
       const a = 0.9 + i * 0.27
       const r = 19.6 + (i % 3) * 1.3

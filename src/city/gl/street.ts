@@ -5,6 +5,7 @@ import { Batch, sweep, unpack } from './batch'
 import { canvasTex, screenMat, textCanvas } from './holo'
 import type { Built, Collider } from './kit'
 import type { FixedLight } from './lightmap'
+import { lanterns, type Neon } from './neon'
 import { patchPBR, type Mats } from './pbr'
 import { Scatter, simplify, type Part } from './scatter'
 import { glow, rng } from './shared'
@@ -31,7 +32,7 @@ const free = (x: number, z: number, pad: number) =>
 
 const parts = (g: THREE.Group): Part[] => (g.children as THREE.Mesh[]).map((m) => ({ geo: m.geometry, mat: m.material as THREE.Material, cast: m.castShadow }))
 
-export function buildStreet(mats: Mats, models: { tree: GLTF | null; fern: GLTF | null}, detail: number): Built {
+export function buildStreet(mats: Mats, models: { tree: GLTF | null; fern: GLTF | null }, detail: number, neon: Neon, keepClear: [number, number, number][]): Built {
   const group = new THREE.Group()
   const scatter: Scatter[] = []
   const put = (s: Scatter) => {
@@ -51,28 +52,44 @@ export function buildStreet(mats: Mats, models: { tree: GLTF | null; fern: GLTF 
   lampB.add('hull', sweep(mast, 0.17, 0.26, 60, false, V(1, 0, 0)))
   lampB.cyl('hull', 0.2, 0.3, 0.5, [0, 0.25, 0], { seg: 32 })
   lampB.torus('metal', 0.205, 0.02, [0, 0.52, 0], { seg: 48 })
-  lampB.box('neon', [0.13, 0.025, 1.7], [0, 6.27, 1.65], { rot: [-0.2, 0, 0], color: glow('#ffe9cf', 9) })
-  lampB.box('neon', [0.012, 2.3, 0.012], [0, 2, 0.14], { color: glow('#ffd9ae', 2.6) })
+  lampB.box('neon', [0.13, 0.025, 1.7], [0, 6.27, 1.65], { rot: [-0.2, 0, 0], color: glow('#eaf1ff', 8) })
+  lampB.box('neon', [0.012, 2.3, 0.012], [0, 2, 0.14], { color: glow('#8fd8ff', 2.2) })
   const lampG = lampB.build(mats)
   const lampXf: THREE.Matrix4[] = []
+  const extras = new Batch()
   const lamp = (x: number, z: number, tx: number, tz: number) => {
     const rot = Math.atan2(tx - x, tz - z)
     lampXf.push(xf(x, 0, z, rot))
     colliders.push({ t: 'circle', x, z, r: 0.34, h: 6 })
-    lights.push({ x: x + Math.sin(rot) * 1.8, z: z + Math.cos(rot) * 1.8, h: 6.2, color: new THREE.Color('#ffdcb4'), power: 11 })
+    lights.push({ x: x + Math.sin(rot) * 1.8, z: z + Math.cos(rot) * 1.8, h: 6.2, color: new THREE.Color('#dfe7ff'), power: 8 })
+    // A lit sign on every mast, square to the road so you read them as you go.
+    const c = neon.pick('tall')
+    const y = 3.95
+    const px = x + Math.sin(rot) * 0.66
+    const pz = z + Math.cos(rot) * 0.66
+    neon.sign(extras, c, new THREE.Matrix4().makeRotationY(rot + Math.PI / 2).setPosition(px, y, pz), 0.74, 2.96, true)
+    for (const k of [-1, 1]) extras.add('metal', new THREE.BoxGeometry(0.03, 0.03, 0.36), { matrix: xf(x + Math.sin(rot) * 0.2, y + k * 1.2, z + Math.cos(rot) * 0.2, rot) })
+    neon.light(c, px, pz, 3, 5)
+    return new THREE.Vector3(x + Math.sin(rot) * 0.12, 5.15, z + Math.cos(rot) * 0.12)
   }
+  const spans: [THREE.Vector3, THREE.Vector3][] = []
   for (const p of spokes) {
     const len = Math.hypot(p.x, p.z)
     const ux = p.x / len
     const uz = p.z / len
     let side = 1
+    let from: THREE.Vector3 | null = null
     for (let s = 23; s < len - p.court - 1; s += 10.5) {
       if (Math.abs(s - RING.r) < RING.half + 2) continue
       side *= -1
       const o = ROAD_HALF + 0.85
       const x = ux * s - uz * o * side
       const z = uz * s + ux * o * side
-      if (PLACES.every((q) => Math.hypot(q.x - x, q.z - z) > q.court + 0.4)) lamp(x, z, ux * s, uz * s)
+      if (!PLACES.every((q) => Math.hypot(q.x - x, q.z - z) > q.court + 0.4)) continue
+      // Lanterns zigzag down the avenue from one mast to the next.
+      const top = lamp(x, z, ux * s, uz * s)
+      if (from && from.distanceTo(top) < 24) spans.push([from, top])
+      from = top
     }
   }
   for (let i = 0; i < 20; i++) {
@@ -83,6 +100,7 @@ export function buildStreet(mats: Mats, models: { tree: GLTF | null; fern: GLTF 
     if (distToSpokes(x, z) > ROAD_HALF + 1 && PLACES.every((q) => q.id === 'reactor' || Math.hypot(q.x - x, q.z - z) > q.court + 0.4)) lamp(x, z, Math.cos(a) * RING.r, Math.sin(a) * RING.r)
   }
   put(new Scatter(lampXf, [{ from: 0, parts: parts(lampG) }]))
+  put(lanterns(mats, extras, spans, detail > 0.5 ? 1.45 : 2.4))
 
   /* Planters: hexagonal, lit under the lip, real trees and ferns inside. */
   const potB = new Batch()
@@ -101,9 +119,31 @@ export function buildStreet(mats: Mats, models: { tree: GLTF | null; fern: GLTF 
     if (!free(x, z, 2.4) || pots.some((p) => Math.hypot(p.x - x, p.z - z) < 8.2)) continue
     pots.push({ x, z, s: 0.95 + r() * 0.35, rot: r() * 6 })
     colliders.push({ t: 'circle', x, z, r: 1.85, h: 1 })
-    lights.push({ x, z, h: 1.8, color: new THREE.Color('#ffc78e'), power: 5.5 })
+    lights.push({ x, z, h: 1.8, color: new THREE.Color('#ffc78e'), power: 3.6 })
   }
   put(new Scatter(pots.map((p) => xf(p.x, 0, p.z, p.rot, p.s)), [{ from: 0, parts: parts(potG) }]))
+
+  /* Vending machines, in pairs, facing the avenues. They stay clear of anything parked or stacked there. */
+  const shells = ['#c4202a', '#e9edf3', '#1b4f9c', '#e9edf3']
+  let machines = 0
+  spokes.forEach((p, si) => {
+    const len = Math.hypot(p.x, p.z)
+    const ux = p.x / len
+    const uz = p.z / len
+    for (const side of si % 2 ? [1, -1] : [-1, 1])
+      for (let s = 27; s < len - p.court - 2; s += 1.5) {
+        const o = (ROAD_HALF + 2.5) * side
+        const x = ux * s - uz * o
+        const z = uz * s + ux * o
+        if (Math.abs(s - RING.r) < RING.half + 2 || !PLACES.every((q) => q.id === 'reactor' || Math.hypot(q.x - x, q.z - z) > q.court + 2)) continue
+        if (colliders.some((c) => Math.hypot(c.x - x, c.z - z) < (c.t === 'circle' ? c.r + 1.7 : 3)) || keepClear.some(([kx, kz, kr]) => Math.hypot(kx - x, kz - z) < kr)) continue
+        const rot = Math.atan2(uz * side, -ux * side)
+        for (const k of [-0.56, 0.56]) neon.vending(extras, x + Math.cos(rot) * k, z - Math.sin(rot) * k, rot, shells[(machines + (k > 0 ? 1 : 0)) % 4])
+        colliders.push({ t: 'box', x, z, hw: 1.12, hd: 0.42, rot, h: 2 })
+        machines++
+        return
+      }
+  })
 
   const noMirror: THREE.Object3D[] = []
   const plant = (gltf: GLTF, height: number, small: boolean, where: (variant: number, count: number) => THREE.Matrix4[]) => {
@@ -252,8 +292,8 @@ export function buildStreet(mats: Mats, models: { tree: GLTF | null; fern: GLTF 
   })
   /* The edge of the walkable city: a low kerb of light. */
   adB.torus('hull', BOUND + 0.4, 0.22, [0, 0.12, 0], { seg: 300 })
-  adB.torus('neon', BOUND + 0.18, 0.03, [0, 0.3, 0], { seg: 300, tube: 5, color: glow('#ff8a5c', 3) })
-  group.add(adB.build(mats, { cast: false }))
+  adB.torus('neon', BOUND + 0.18, 0.03, [0, 0.3, 0], { seg: 300, tube: 5, color: glow('#ff3f9a', 3) })
+  group.add(adB.build(mats, { cast: false }), extras.build(mats))
 
   return { group, colliders, zones: [], lights, noMirror, scatter }
 }

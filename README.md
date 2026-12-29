@@ -33,7 +33,9 @@ through `City.frame` so nothing re-renders 60 times a second.
 | File in `src/city/gl/` | What it does |
 |---|---|
 | `ground.ts` | Wet streets: planar reflection, blurred by roughness and broken by ripples |
-| `pbr.ts`, `lightmap.ts`, `fog.ts` | Shared surfaces, baked street light, height fog that scatters toward the sunset |
+| `pbr.ts`, `lightmap.ts`, `fog.ts` | Shared surfaces, baked street light, height fog that scatters the city's own glow |
+| `neon.ts` | Japanese signs, paper lanterns and vending machines. Every sign is one draw |
+| `expressway.ts` | Raised road on floodlit piers, long-exposure light trails, rooftop beacons |
 | `landmarks.ts`, `towers.ts`, `street.ts` | The buildings |
 | `boids.ts` | Flying cars. Each steers by its neighbours; the traffic is what comes out |
 | `dust.ts` | Particles integrated on the GPU: wind, gravity, wakes, shockwaves, the reactor's pull |
@@ -48,6 +50,11 @@ with `Batch`, and put anything repeated through `Scatter`.
 
 **Never change how many lights are in the scene.** Every material is compiled
 for an exact count, so hiding an object that carries a light rebuilds them all.
+
+**In shaders, `pow()` needs a base that cannot go below zero.** On some chips a
+hair under zero is not a number, and bloom spreads one such pixel over the whole
+screen as a black frame. Resizing also wipes the canvas, so it only happens at
+the start of a frame that will redraw it.
 Dim it instead. This once added ten seconds to a first visit.
 
 Quality picks itself (high, medium, low) and adjusts as it runs. It can be

@@ -7,7 +7,8 @@ import { SUN_DIR } from './shared'
  * three's fog is a flat colour by camera depth. This replaces it, for every
  * material at once, with fog that pools at street level and thins with height
  * (integrated along the view ray, so tower tops stay crisp above it), and that
- * scatters warm toward the sunset and cool away from it.
+ * scatters the city's own neon back: magenta over the bright districts, indigo away
+ * from them, the way low cloud over Tokyo never quite goes dark.
  *
  * It works by swapping the shared shader chunks, so it must run before any
  * material compiles.
@@ -18,9 +19,9 @@ const v3 = (v: THREE.Vector3) => `vec3(${v.x.toFixed(4)}, ${v.y.toFixed(4)}, ${v
 export const FOG_GLSL = /* glsl */ `
   vec3 citySky(vec3 rd) {
     float s = max(dot(normalize(vec3(rd.x, 0.0, rd.z) + 1e-5), normalize(vec3(${SUN_DIR.x.toFixed(4)}, 0.0, ${SUN_DIR.z.toFixed(4)}))), 0.0);
-    vec3 cool = vec3(0.036, 0.052, 0.098);
-    vec3 mauve = vec3(0.115, 0.088, 0.155);
-    vec3 ember = vec3(0.62, 0.285, 0.165);
+    vec3 cool = vec3(0.016, 0.034, 0.072);
+    vec3 mauve = vec3(0.031, 0.045, 0.096);
+    vec3 ember = vec3(0.120, 0.066, 0.158);
     vec3 c = mix(cool, mauve, smoothstep(0.0, 0.75, s));
     return mix(c, ember, pow(s, 7.0) * 0.72);
   }

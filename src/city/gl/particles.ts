@@ -160,7 +160,7 @@ export function makeBeam(color: THREE.Color, rTop: number, rBottom: number, h: n
         float f = pow(abs(dot(normalize(vN), normalize(vV))), 2.2);
         float n = 0.75 + 0.25 * sin(vW.y * 1.3 - uTime * 1.6 + vW.x * 2.0);
         vec4 fog = cityFog(vW, cameraPosition);
-        gl_FragColor = vec4(uCol * uP * f * n * smoothstep(0.0, 0.12, vY) * pow(1.0 - vY, 1.4) * (1.0 - fog.a), 1.0);
+        gl_FragColor = vec4(uCol * uP * f * n * smoothstep(0.0, 0.12, vY) * pow(max(1.0 - vY, 0.0), 1.4) * (1.0 - fog.a), 1.0);
       }`,
   })
   const m = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBottom, h, 48, 1, true).translate(0, h / 2, 0), mat)

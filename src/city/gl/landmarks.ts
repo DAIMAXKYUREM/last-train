@@ -93,7 +93,7 @@ export function reactor(ctx: Ctx): Built {
         fragmentShader: `varying vec3 vN, vV, vP; uniform float uTime; uniform vec3 uCol;
           float f(vec3 p) { return sin(p.x * 3.1 + sin(p.y * 2.7 + uTime * 0.9) * 1.7) * sin(p.y * 3.7 - uTime * 1.3 + sin(p.z * 2.9)) * sin(p.z * 3.3 + uTime * 0.7); }
           void main() { float fr = 1.0 - max(dot(normalize(vN), normalize(vV)), 0.0); float n = f(vP * 1.4) + 0.5 * f(vP * 3.1 + 2.0); float veins = smoothstep(0.13, 0.0, abs(n));
-            gl_FragColor = vec4(uCol * (0.35 + veins * 3.6 + pow(fr, 2.4) * 4.2) + vec3(1.0) * veins * veins * 1.2, 1.0); }`,
+            gl_FragColor = vec4(uCol * (0.35 + veins * 3.6 + pow(max(fr, 0.0), 2.4) * 4.2) + vec3(1.0) * veins * veins * 1.2, 1.0); }`,
       }),
     )
     core.position.y = 6.6
@@ -178,7 +178,7 @@ export function hana(ctx: Ctx): Built {
           /* glsl */ `
           vec3 eyeW = normalize(cameraPosition - vWP);
           vec3 nW = inverseTransformDirection(normal, viewMatrix);
-          float thin = pow(1.0 - abs(dot(nW, eyeW)), 2.0);
+          float thin = pow(max(1.0 - abs(dot(nW, eyeW)), 0.0), 2.0);
           float edge = smoothstep(0.90, 0.985, across);
           float voice = pow(0.5 + 0.5 * sin(vPet.y * 6.0 - uTime * 2.2), 6.0);
           totalEmissiveRadiance += vec3(1.0, 0.22, 0.34) * (0.012 + 0.16 * thin * vPet.y + petalVein * (0.05 + 0.5 * voice) + edge * (0.25 + 1.6 * voice));`,

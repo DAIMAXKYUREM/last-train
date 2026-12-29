@@ -3,6 +3,8 @@ import * as THREE from 'three'
 /** Uniforms every city material reads. One object, so one write updates them all. */
 export const U = {
   uTime: { value: 0 },
+  /** Height of the picture in pixels. */
+  uRes: { value: 900 },
   uLightMap: { value: null as THREE.Texture | null },
 }
 

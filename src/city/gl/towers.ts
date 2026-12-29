@@ -13,7 +13,7 @@ import { rng } from './shared'
  * smaller than a pixel the pattern fades to its own average, or it would crawl.
  */
 
-type Tower = { x: number; z: number; y: number; w: number; d: number; h: number; rot: number; seed: number; twist: number; taper: number; tint: number }
+export type Tower = { x: number; z: number; y: number; w: number; d: number; h: number; rot: number; seed: number; twist: number; taper: number; tint: number }
 
 const FACADE = /* glsl */ `
   float h21(vec2 p) { p = fract(p * vec2(234.34, 435.345)); p += dot(p, p + 34.23); return fract(p.x * p.y); }
@@ -85,7 +85,7 @@ export function makeTowers(density: number) {
 
   // Street wall just past the walkable edge, then two rings of giants behind.
   const rings = [
-    { r: BOUND + 15, n: 26, size: [11, 18], h: [12, 34], jitter: 6, pow: 1.6 },
+    { r: BOUND + 28, n: 28, size: [11, 18], h: [12, 34], jitter: 6, pow: 1.6 },
     { r: BOUND + 62, n: 24, size: [15, 24], h: [34, 96], jitter: 18, pow: 1.9 },
     { r: BOUND + 135, n: 28, size: [20, 34], h: [60, 210], jitter: 36, pow: 2.3 },
     { r: BOUND + 240, n: Math.round(34 * density), size: [26, 46], h: [80, 340], jitter: 70, pow: 2.6 },
@@ -170,10 +170,11 @@ export function makeTowers(density: number) {
           float bx = id.x + floor(h21(vec2(id.y, seed + 8.0)) * 7.0);
           vec3 tn = h23(vec2(floor(bx / bays), id.y * 3.1 + seed));
           vec3 h = h23(id + seed);
-          float late = 0.16 + 0.34 * step(0.58, h21(vec2(id.y, seed)));
+          float late = 0.24 + 0.36 * step(0.55, h21(vec2(id.y, seed)));
           float lit = step(tn.x, late) * step(h.x, 0.94);
-          vec3 lamp = mix(vec3(1.0, 0.70, 0.42), vec3(1.0, 0.86, 0.68), tn.y);
-          lamp = mix(lamp, vec3(0.70, 0.86, 1.0), step(0.72, tn.y));
+          // Mostly office tubes, some homes, and the odd karaoke floor.
+          vec3 lamp = mix(vec3(1.0, 0.72, 0.44), vec3(0.86, 0.94, 1.0), smoothstep(0.22, 0.48, tn.y));
+          lamp = mix(lamp, tn.x < 0.12 ? vec3(1.0, 0.28, 0.62) : vec3(0.30, 0.78, 1.0), step(0.93, tn.y));
           float power = lit * (0.45 + 1.0 * tn.z * tn.z);
           vec3 rd = normalize(vEyeL);
           vec3 rr = vec3((xf ? rd.z : rd.x) / (bays * cell.x), rd.y / cell.y, abs(xf ? rd.x : rd.z) / 7.0);
@@ -182,7 +183,7 @@ export function makeTowers(density: number) {
           float blind = step(1.0 - 0.75 * h.y * h.y * step(0.6, h.z), fr.y);
           inside = mix(inside, lamp * power * 0.16 * (0.75 + 0.25 * sin(fr.y * 150.0) * step(fw.y, 0.012)), blind);
           vec3 flatCol = lamp * power * 0.36;
-          vec3 avg = vec3(1.0, 0.82, 0.64) * 0.055;
+          vec3 avg = vec3(0.88, 0.84, 1.0) * 0.062;
           tEmit = mix(avg, mix(flatCol, inside, smoothstep(0.5, 0.14, max(fw.x, fw.y))) * pane, fine);
           diffuseColor.rgb = mix(hull, vec3(0.010, 0.014, 0.020), pane * fine);
           tRough = mix(0.40, 0.05, pane * fine + (1.0 - fine) * 0.6);
@@ -192,7 +193,7 @@ export function makeTowers(density: number) {
           // Light bands every so many floors, and lit corners on some towers.
           float every = floor(mix(9.0, 22.0, fs.x));
           float band = step(mod(id.y, every), 0.5) * step(0.45, fs.y);
-          vec3 bandCol = mix(vec3(0.55, 0.85, 1.0), vec3(1.0, 0.70, 0.42), step(0.5, fs.z));
+          vec3 bandCol = fs.z < 0.28 ? vec3(0.25, 0.80, 1.0) : fs.z < 0.52 ? vec3(1.0, 0.16, 0.52) : fs.z < 0.70 ? vec3(1.0, 0.14, 0.10) : fs.z < 0.86 ? vec3(0.62, 0.34, 1.0) : vec3(1.0, 0.72, 0.34);
           tEmit = mix(tEmit, bandCol * 1.5 * smoothstep(0.45, 0.5, fr.y) * (1.0 - smoothstep(0.62, 0.67, fr.y)), band * fine);
           tEmit += bandCol * band * (1.0 - fine) * 0.12;
           float corner = smoothstep(0.490, 0.495, abs(along)) * step(0.80, fs.x);

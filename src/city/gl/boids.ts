@@ -89,17 +89,18 @@ function loft(rows: [number, number, number, number, number][], along: number, r
 }
 
 /** Built to be seen from below: lift rings, belly light, and a full-width tail. */
-function model(mats: Mats) {
+function model(mats: Mats, detail: number) {
   const b = new Batch()
-  b.add('ceramic', loft([[-2.35, 0.62, 0.05, 0.12, 3], [-2.25, 0.92, 0.2, 0.1, 4], [-1.3, 1.02, 0.34, 0.06, 4], [0, 0.98, 0.34, 0.02, 3.6], [1.3, 0.9, 0.24, -0.06, 3.4], [2.2, 0.66, 0.11, -0.14, 3], [2.5, 0.3, 0.03, -0.17, 2.4]], 44, 36))
-  b.add('stone', loft([[-1.75, 0.2, 0.02, 0.36, 2.4], [-1.1, 0.62, 0.22, 0.4, 2.8], [-0.1, 0.7, 0.38, 0.38, 2.6], [0.8, 0.6, 0.24, 0.26, 2.6], [1.55, 0.24, 0.02, 0.12, 2.4]], 32, 28))
-  b.add('stone', loft([[-1.9, 0.5, 0.03, -0.24, 3], [-1.2, 0.72, 0.1, -0.3, 4], [1, 0.66, 0.1, -0.3, 4], [1.8, 0.3, 0.02, -0.24, 3]], 16, 20))
+  const n = (k: number) => Math.max(6, Math.round((k * detail) / 2) * 2)
+  b.add('ceramic', loft([[-2.35, 0.62, 0.05, 0.12, 3], [-2.25, 0.92, 0.2, 0.1, 4], [-1.3, 1.02, 0.34, 0.06, 4], [0, 0.98, 0.34, 0.02, 3.6], [1.3, 0.9, 0.24, -0.06, 3.4], [2.2, 0.66, 0.11, -0.14, 3], [2.5, 0.3, 0.03, -0.17, 2.4]], n(44), n(36)))
+  b.add('stone', loft([[-1.75, 0.2, 0.02, 0.36, 2.4], [-1.1, 0.62, 0.22, 0.4, 2.8], [-0.1, 0.7, 0.38, 0.38, 2.6], [0.8, 0.6, 0.24, 0.26, 2.6], [1.55, 0.24, 0.02, 0.12, 2.4]], n(32), n(28)))
+  b.add('stone', loft([[-1.9, 0.5, 0.03, -0.24, 3], [-1.2, 0.72, 0.1, -0.3, 4], [1, 0.66, 0.1, -0.3, 4], [1.8, 0.3, 0.02, -0.24, 3]], n(16), n(20)))
   for (const s of [-1, 1])
     for (const [z, r] of [[1.32, 0.4], [-1.36, 0.5]] as const) {
       const x = s * (r + 0.98)
       b.box('ceramic', [0.5, 0.09, 0.42], [s * 1, -0.03, z], { r: 0.04 })
-      b.torus('ceramic', r, 0.085, [x, -0.04, z], { seg: 36, tube: 12 })
-      b.torus('neon', r - 0.07, 0.022, [x, -0.1, z], { seg: 36, tube: 6, color: glow('#7fdcff', 6) })
+      b.torus('ceramic', r, 0.085, [x, -0.04, z], { seg: n(36), tube: n(12) })
+      b.torus('neon', r - 0.07, 0.022, [x, -0.1, z], { seg: n(36), tube: detail > 0.8 ? 6 : 3, color: glow('#7fdcff', 6) })
       b.cyl('metal', 0.09, 0.05, 0.16, [x, -0.04, z], { seg: 16 })
       for (let k = 0; k < 5; k++) b.box('metal', [r * 1.86, 0.012, 0.07], [x, -0.03, z], { rot: [0.35, (k / 5) * Math.PI, 0], r: 0.004 })
     }
@@ -152,6 +153,7 @@ export class Boids {
   constructor(
     mats: Mats,
     readonly n: number,
+    detail = 1,
   ) {
     const r = rng(1025)
     const curves = routes()
@@ -180,7 +182,7 @@ export class Boids {
       this.group.add(m)
       return m
     }
-    this.meshes = model(mats).map((m) => mk(m.geometry, m.material as THREE.Material, m.material === mats.ceramic))
+    this.meshes = model(mats, detail).map((m) => mk(m.geometry, m.material as THREE.Material, m.material === mats.ceramic))
     const streak = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -194,7 +196,7 @@ export class Boids {
         }`,
       fragmentShader: /* glsl */ `${FOG_GLSL} varying float vU; varying float vW; varying vec3 vP;
         void main() {
-          float k = pow(1.0 - vU, 2.2) * smoothstep(0.0, 0.5, 0.5 - abs(vW - 0.5));
+          float k = pow(clamp(1.0 - vU, 0.0, 1.0), 2.2) * smoothstep(0.0, 0.5, 0.5 - abs(vW - 0.5));
           gl_FragColor = vec4(vec3(1.0, 0.1, 0.045) * k * 2.6 * (1.0 - cityFog(vP, cameraPosition).a), 1.0);
         }`,
     })

@@ -14,7 +14,8 @@ export class Rig {
   private look = new THREE.Vector3()
   private fresh = true
   /** While set, the camera glides to frame this instead of the player. */
-  shot: { x: number; y: number; z: number; from: THREE.Vector3 } | null = null
+  shot: { x: number; y: number; z: number; from: THREE.Vector3; fov?: number } | null = null
+  private lens = 52
   private blend = 0
   private hold: NonNullable<Rig['shot']> | null = null
   /** Set while driving: further back, lower, and quicker to fall in behind. */
@@ -78,6 +79,8 @@ export class Rig {
     pos.addScaledVector(right, off)
 
     if (this.shot) this.hold = this.shot
+    // A snap is a cut: no gliding in or out.
+    if (this.fresh) this.blend = this.shot ? 1 : 0
     this.blend = damp(this.blend, this.shot ? 1 : 0, 3.4, dt)
     if (this.hold && this.blend > 0.002) {
       const e = this.blend * this.blend * (3 - 2 * this.blend)
@@ -89,7 +92,9 @@ export class Rig {
     this.cam.lookAt(lookAt)
     const base = portrait ? 66 : aspect < 1.3 ? 60 : 52
     const fov = base + Math.min(1, Math.max(0, (p.speed - 4) / 9)) * 13
-    this.cam.fov = this.fresh ? fov : damp(this.cam.fov, fov, 3, dt)
+    this.lens = this.fresh ? fov : damp(this.lens, fov, 3, dt)
+    const e = this.blend * this.blend * (3 - 2 * this.blend)
+    this.cam.fov = this.hold?.fov ? mix(this.lens, this.hold.fov * (portrait ? 1.7 : 1), e) : this.lens
     this.cam.aspect = aspect
     this.cam.updateProjectionMatrix()
     this.fresh = false

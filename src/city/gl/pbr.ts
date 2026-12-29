@@ -45,6 +45,16 @@ export function patchPBR(mat: THREE.MeshStandardMaterial, key: string, hook?: Ho
         /* glsl */ `#include <lights_fragment_maps>
         irradiance += cityLight(vWP, inverseTransformDirection(normal, viewMatrix));`,
       )
+      .replace(
+        '#include <lights_fragment_end>',
+        // A lamp glinting off lacquer or wet metal can be a hundred times brighter than the lamp looks,
+        // and bloom turns that into a ball of light sitting on the surface. Let glints approach white, not pass it.
+        /* glsl */ `#include <lights_fragment_end>
+        reflectedLight.directSpecular /= 1.0 + 1.15 * max(max(reflectedLight.directSpecular.r, reflectedLight.directSpecular.g), reflectedLight.directSpecular.b);
+        #ifdef USE_CLEARCOAT
+          clearcoatSpecularDirect /= 1.0 + 1.6 * max(max(clearcoatSpecularDirect.r, clearcoatSpecularDirect.g), clearcoatSpecularDirect.b);
+        #endif`,
+      )
     hook?.(shader)
   }
   mat.customProgramCacheKey = () => `city-${key}`
@@ -71,6 +81,19 @@ export function makeMats(tex: { panel: SurfaceMaps; concrete: SurfaceMaps }) {
     metal: pbr({ color: '#a9b2bf', metalness: 1, roughness: 0.28, vertexColors: true }),
     /** Cast concrete: plinths, planters, bases. */
     concrete: pbr({ color: '#8b8f98', map: tex.concrete.d, normalMap: tex.concrete.n, roughnessMap: tex.concrete.arm, metalness: 0, roughness: 1, vertexColors: true }),
+    /** Concrete lit from its own foot. The vertex colour is the floodlight, not the concrete. */
+    flood: pbr({ color: '#a4a8ad', map: tex.concrete.d, normalMap: tex.concrete.n, roughnessMap: tex.concrete.arm, metalness: 0, roughness: 1, vertexColors: true }, 'flood', (shader) => {
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <color_fragment>', '')
+        .replace(
+          '#include <emissivemap_fragment>',
+          /* glsl */ `{
+            vec3 fn = inverseTransformDirection(normal, viewMatrix);
+            float climb = (0.16 * exp(-max(vWP.y, 0.0) * 0.06) + 1.1 * exp(-max(vWP.y, 0.0) * 0.42)) * smoothstep(-0.1, 0.5, vWP.y);
+            totalEmissiveRadiance += vColor.rgb * diffuseColor.rgb * climb * (0.6 + 2.6 * max(-fn.y, 0.0)) * (1.0 - 0.85 * max(fn.y, 0.0)) * 5.2;
+          }`,
+        )
+    }),
     /** Polished black stone. */
     stone: pbr({ color: '#0d1016', metalness: 0.2, roughness: 0.12, vertexColors: true }),
     gold: pbr({ color: '#ffc766', metalness: 1, roughness: 0.2, vertexColors: true }),

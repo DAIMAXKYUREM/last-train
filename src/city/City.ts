@@ -11,11 +11,12 @@ import {
   SMAAEffect,
   ToneMappingEffect,
   ToneMappingMode,
+  FXAAEffect,
   VignetteEffect,
   BlendFunction,
 } from 'postprocessing'
 import { N8AOPostPass } from 'n8ao'
-import { PLACES, SPAWN, placeById } from './places'
+import { BOUND, PLACES, SPAWN, placeById } from './places'
 import { city } from './store'
 import { Rig } from './gl/camera'
 import { Boids } from './gl/boids'
@@ -37,6 +38,8 @@ import { damp, glow, SUN_DIR, U } from './gl/shared'
 import { makeSky } from './gl/sky'
 import { Scatter, simplifierReady, View } from './gl/scatter'
 import { settle } from './gl/still'
+import { beacons, buildExpressway, Trails } from './gl/expressway'
+import { dressTowers, Neon } from './gl/neon'
 import { buildStreet } from './gl/street'
 import { makeTowers } from './gl/towers'
 import { buildMaglev, buildTraffic } from './gl/traffic'
@@ -53,10 +56,28 @@ export type Tier = 'high' | 'medium' | 'low'
 type Settings = { dpr: number; mirror: number; ao: boolean; shadow: number; rain: number; motes: number; detail: number; traffic: number; lamps: number; dust: number; boids: number }
 
 const TIERS: Record<Tier, Settings> = {
-  high: { dpr: 1.5, mirror: 0.55, ao: true, shadow: 2048, rain: 9000, motes: 1400, detail: 1, traffic: 90, lamps: 3, dust: 128, boids: 96 },
-  medium: { dpr: 1, mirror: 0.4, ao: false, shadow: 1536, rain: 5000, motes: 800, detail: 0.6, traffic: 60, lamps: 2, dust: 96, boids: 60 },
+  high: { dpr: 1.5, mirror: 0.55, ao: true, shadow: 2048, rain: 9000, motes: 1400, detail: 1, traffic: 90, lamps: 2, dust: 128, boids: 96 },
+  medium: { dpr: 1, mirror: 0.36, ao: false, shadow: 1024, rain: 3600, motes: 800, detail: 0.6, traffic: 48, lamps: 1, dust: 80, boids: 44 },
   low: { dpr: 1, mirror: 0, ao: false, shadow: 1024, rain: 1800, motes: 300, detail: 0.35, traffic: 30, lamps: 1, dust: 48, boids: 24 },
 }
+
+type Rung = { scale: number; half: boolean; ao: boolean; mirror: boolean; limit: number }
+
+/** What to give up when frames run long, least missed first. `limit` is how slow it must be to go there. */
+const LADDER: Rung[] = [
+  { scale: 1, half: false, ao: true, mirror: true, limit: 0 },
+  { scale: 1, half: true, ao: true, mirror: true, limit: 22 },
+  { scale: 0.86, half: true, ao: true, mirror: true, limit: 25 },
+  { scale: 0.86, half: true, ao: false, mirror: true, limit: 25 },
+  { scale: 0.74, half: true, ao: false, mirror: true, limit: 34 },
+  { scale: 0.74, half: true, ao: false, mirror: false, limit: 40 },
+  { scale: 0.6, half: true, ao: false, mirror: false, limit: 44 },
+]
+
+const EXPOSURE = 1.25
+
+/** Where the cars are parked: x, z, heading, paint. */
+const LOT: [number, number, number, string?][] = [[6.2, 41.2, -0.28], [-29, -14.4, 2.02, '#8c1f2b'], [30.5, 33.5, -2.3, '#1f3d5c']]
 
 const BASE = '/city/'
 const EXIT: Zone = { id: 'car-exit', x: 0, z: 0, r: 0, label: 'Get out', kind: 'car', target: '' }
@@ -110,8 +131,12 @@ export class City {
   private pulsed = false
   private traffic!: ReturnType<typeof buildTraffic>
   private maglev!: ReturnType<typeof buildMaglev>
+  private trails!: Trails
   private key!: THREE.DirectionalLight
-  private pool: THREE.PointLight[] = []
+  private pool: { l: THREE.PointLight; at: { p: THREE.Vector3; c: THREE.Color; w: number } | null }[] = []
+  /** Headlights of whichever car you are in. */
+  private beam = new THREE.SpotLight('#e4ecff', 0, 42, 0.52, 0.85, 1.25)
+  private stale = false
   private poolSpots: { p: THREE.Vector3; c: THREE.Color; w: number }[] = []
   private rain!: THREE.Mesh
   private motes!: THREE.Points
@@ -124,14 +149,19 @@ export class City {
   private dead = false
   private built = false
   private s: Settings
-  private slow = 0
-  private fast = 0
-  private ms = 16
-  private frames = 0
   private dprScale = 1
-  private trimmed = false
-  private tried: { ms: number; scale: number } | null = null
+  /** Smoothed frame time, and how the quality is being held to it. See govern(). */
+  private ms = 16
+  private rungs: Rung[] = []
+  private rung = 0
+  private wait = 3000
+  private calm = 0
+  private patience = 12000
+  private before = 0
   private pixelsHelp = true
+  /** Reflection and shadows take turns, a frame each, instead of both every frame. */
+  private half = false
+  private turn = 0
   private detach: (() => void)[] = []
   private intro = 0
   /** The interface subscribes here for things too fast for React. */
@@ -198,12 +228,13 @@ export class City {
     // Fetched alongside the art; without it you simply cannot knock things over.
     // The window test is for the bundler: it keeps the WebAssembly out of the server build.
     const solver = typeof window === 'undefined' ? null : import('@dimforge/rapier3d').then((m) => m.default).catch(() => null)
-    const [asphalt, paving, panel, concrete, sky, tree, fern, car, avatar] = await Promise.all([
+    const [asphalt, paving, panel, concrete, sky, signs, tree, fern, car, avatar] = await Promise.all([
       surface('asphalt'),
       surface('paving'),
       surface('panel'),
       surface('concrete'),
       tex('sky', true),
+      tex('signs', true),
       model('tree.glb'),
       model('fern.glb'),
       model('car.glb'),
@@ -239,7 +270,7 @@ export class City {
     const rapier = await solver
     await simplifierReady()
     if (this.dead) return
-    this.build({ asphalt, paving, panel, concrete }, sky, { tree, fern, car }, vrm, rapier)
+    this.build({ asphalt, paving, panel, concrete }, sky, signs, { tree, fern, car }, vrm, rapier)
     this.mark('build')
     this.report(0.76, 'Hanging the signs')
     await this.breathe()
@@ -268,7 +299,7 @@ export class City {
     return new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)))
   }
 
-  private build(tx: Record<'asphalt' | 'paving' | 'panel' | 'concrete', SurfaceMaps>, sky: THREE.Texture, models: { tree: GLTF | null; fern: GLTF | null; car: GLTF | null }, vrm: VRM | null, rapier: ConstructorParameters<typeof Physics>[0] | null) {
+  private build(tx: Record<'asphalt' | 'paving' | 'panel' | 'concrete', SurfaceMaps>, sky: THREE.Texture, signs: THREE.Texture, models: { tree: GLTF | null; fern: GLTF | null; car: GLTF | null }, vrm: VRM | null, rapier: ConstructorParameters<typeof Physics>[0] | null) {
     const { scene, s } = this
     scene.fog = new THREE.FogExp2('#1a1830', 0.005)
     this.mats = makeMats({ panel: tx.panel, concrete: tx.concrete })
@@ -276,7 +307,9 @@ export class City {
     this.ground = makeGround({ asphalt: tx.asphalt, paving: tx.paving })
     this.ground.setQuality(s.mirror)
     scene.add(this.ground.mesh)
-    scene.add(makeTowers(this.tier === 'low' ? 0.5 : 1).mesh)
+    const towers = makeTowers(this.tier === 'low' ? 0.5 : 1)
+    scene.add(towers.mesh)
+    const neon = new Neon(signs)
 
     this.mark('towers')
     for (const id of Object.keys(BUILDERS) as (keyof typeof BUILDERS)[]) {
@@ -285,8 +318,15 @@ export class City {
       this.parts.push({ b, x: p.x, z: p.z })
       this.mark(id)
     }
-    const street = buildStreet(this.mats, models, s.detail)
-    this.parts.push({ b: street, x: 0, z: 0 })
+    const street = buildStreet(this.mats, models, s.detail, neon, [...LOT.map(([x, z]): [number, number, number] => [x, z, 5]), ...Physics.WALLS.map(([x, z]): [number, number, number] => [x, z, 4.5])])
+    this.parts.push({ b: street, x: 0, z: 0 }, { b: dressTowers(neon, this.mats, towers.list, BOUND), x: 0, z: 0 })
+    street.lights.push(...neon.lights)
+    this.parts.push({ b: buildExpressway(this.mats), x: 0, z: 0 })
+    this.maglev = buildMaglev(this.mats)
+    street.lights.push(...this.maglev.lights)
+    this.trails = new Trails(s.detail)
+    scene.add(this.trails.mesh, beacons(towers.list))
+    scene.add(neon.mesh())
     this.mark('street')
     this.courier = new Courier(this.mats)
     this.parts.push({ b: this.courier.built, x: 9.5, z: 21.5 })
@@ -312,7 +352,6 @@ export class City {
     }
 
     this.traffic = buildTraffic(this.mats, s.traffic)
-    this.maglev = buildMaglev(this.mats)
     scene.add(this.traffic.group, this.maglev.group)
 
     this.rain = makeRain(s.rain)
@@ -343,15 +382,16 @@ export class City {
     this.key.shadow.bias = -0.0006
     this.key.shadow.normalBias = 0.05
     this.key.shadow.radius = 5
-    const rim = new THREE.DirectionalLight('#ff9b6b', 0.55)
+    const rim = new THREE.DirectionalLight('#ff5fae', 0.34)
     rim.position.copy(SUN_DIR).multiplyScalar(100).setY(16)
-    scene.add(this.key, this.key.target, rim, new THREE.HemisphereLight('#5a68a0', '#2a2630', 0.55))
+    scene.add(this.key, this.key.target, rim, new THREE.HemisphereLight('#4c5cae', '#2b2036', 0.55), this.beam, this.beam.target)
     for (let i = 0; i < s.lamps; i++) {
       const l = new THREE.PointLight('#fff', 0, 20, 1.7)
-      this.pool.push(l)
+      this.pool.push({ l, at: null })
       scene.add(l)
     }
-    for (const { b } of this.parts) for (const l of b.lights) this.poolSpots.push({ p: new THREE.Vector3(l.x, Math.min(l.h, 5), l.z), c: l.color, w: l.power })
+    // Only lamps overhead. One down among the leaves of a planter would scorch whatever it is standing in; the light map has those.
+    for (const { b } of this.parts) for (const l of b.lights) if (l.h > 3.5) this.poolSpots.push({ p: new THREE.Vector3(l.x, Math.min(l.h, 5.6), l.z), c: l.color, w: l.power })
 
     const colliders = this.parts.flatMap(({ b }) => b.colliders)
     const pads: Pad[] = []
@@ -368,14 +408,13 @@ export class City {
     scene.add(this.player.root)
     this.spray = new Spray(this.tier === 'low' ? 120 : 320)
     scene.add(this.spray.points)
-    this.ground.hideInMirror.push(this.spray.points)
+    this.ground.hideInMirror.push(this.spray.points, this.player.halo)
     const fixed = [...colliders]
     if (models.car) {
       const kit = readCar(models.car)
-      const lot: [number, number, number, string?][] = [[6.2, 41.2, -0.28], [-29, -14.4, 2.02, '#8c1f2b'], [30.5, 33.5, -2.3, '#1f3d5c']]
-      const fleet = (this.fleet = new Fleet(kit, lot.map((l) => l[3])))
+      const fleet = (this.fleet = new Fleet(kit, LOT.map((l) => l[3])))
       scene.add(fleet.group)
-      this.cars = lot.map(([x, z, yaw], i) => new Car(kit, fleet, i, x, z, yaw, colliders, (a, b) => this.player.floor(a, b)))
+      this.cars = LOT.map(([x, z, yaw], i) => new Car(kit, fleet, i, x, z, yaw, colliders, (a, b) => this.player.floor(a, b)))
       for (const c of this.cars) {
         colliders.push(c.collider)
         this.zones.push(c.zone)
@@ -388,7 +427,7 @@ export class City {
       this.physics = new Physics(rapier, fixed, pads, this.cars.map((c) => ({ x: c.pos.x, z: c.pos.z, yaw: c.yaw })), this.mats, s.detail)
       scene.add(this.physics.group)
     }
-    this.boids = new Boids(this.mats, s.boids)
+    this.boids = new Boids(this.mats, s.boids, this.tier === 'high' ? 1 : 0.5)
     scene.add(this.boids.group)
     this.drone = new Companion(this.mats)
     this.drone.reset(this.player)
@@ -518,8 +557,7 @@ export class City {
     const cube = new THREE.CubeCamera(0.5, 800, rt)
     cube.position.set(0, 7, 24)
     scene.add(cube)
-    // Not the whole player: that carries a light, and one light fewer recompiles every material.
-    const hidden = [this.rain, ...(this.dust ? [this.dust.mesh] : [this.motes]), this.sparks.mesh, this.spray.points, this.player.body, this.player.boardObj, this.drone.group, ...this.tags]
+    const hidden = [this.rain, ...(this.dust ? [this.dust.mesh] : [this.motes]), this.sparks.mesh, this.spray.points, this.player.body, this.player.boardObj, this.player.halo, this.drone.group, ...this.tags]
     const shown = hidden.map((o) => o.visible)
     hidden.forEach((o) => (o.visible = false))
     this.ground.setQuality(0)
@@ -548,15 +586,32 @@ export class City {
       this.composer.addPass(this.ao)
     }
     const bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1, luminanceSmoothing: 0.35, intensity: 0.85, radius: 0.78 })
+    // One broken pixel fed to the blur becomes a black screen. Anything that is not a number stops here.
+    const lum = bloom.luminanceMaterial
+    lum.fragmentShader = lum.fragmentShader.replace(/(texel\s*=\s*texture2D\(inputBuffer,\s*vUv\);)/, '$1 texel.r = texel.r > 0.0 ? min(texel.r, 200.0) : 0.0; texel.g = texel.g > 0.0 ? min(texel.g, 200.0) : 0.0; texel.b = texel.b > 0.0 ? min(texel.b, 200.0) : 0.0;')
     const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC })
     const grain = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false })
     grain.blendMode.opacity.value = 0.045
     this.composer.addPass(new EffectPass(cam, bloom, tone, new VignetteEffect({ offset: 0.28, darkness: 0.52 }), grain))
-    if (this.tier !== 'low') this.composer.addPass(new EffectPass(cam, new SMAAEffect()))
-    renderer.toneMappingExposure = 1.25
+    if (this.tier !== 'low') this.composer.addPass(new EffectPass(cam, this.tier === 'high' ? new SMAAEffect() : new FXAAEffect()))
+    renderer.toneMappingExposure = EXPOSURE
+    this.half = this.tier !== 'high'
+    this.rungs = LADDER.filter((r, i) => {
+      const p = LADDER[i - 1]
+      if (this.tier === 'high') return true
+      if (!i) return false
+      return i === 1 || r.scale !== p.scale || (s.mirror > 0 && r.mirror !== p.mirror)
+    })
   }
 
+  /** Resizing wipes the canvas, so it waits for the start of a frame that will redraw it. */
   private resize = () => {
+    this.stale = true
+    if (!this.built) this.fit()
+  }
+
+  private fit() {
+    this.stale = false
     const w = this.host.clientWidth || 1
     const h = this.host.clientHeight || 1
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.s.dpr) * this.dprScale)
@@ -564,6 +619,7 @@ export class City {
     this.cam.aspect = w / h
     this.cam.updateProjectionMatrix()
     const px = this.renderer.getPixelRatio() * (h / 900)
+    U.uRes.value = this.renderer.getPixelRatio() * h
     for (const o of [this.motes, ...this.scenePoints()]) {
       const m = o.material as THREE.ShaderMaterial
       if (m.uniforms?.uPx) m.uniforms.uPx.value = px
@@ -793,9 +849,11 @@ export class City {
     }
     this.traffic.update(dt)
     this.maglev.update(dt)
+    this.trails.street.value = damp(this.trails.street.value, city.get().phase === 'intro' ? 1 : 0, 0.75, dt)
     if (force) return
     const st = city.get()
     for (const tag of this.tags) {
+      tag.visible = st.phase !== 'intro'
       const d = tag.position.distanceTo(this.cam.position)
       tag.scale.setScalar(THREE.MathUtils.clamp(d * 0.17, 5, 15))
       tag.rotation.y = Math.atan2(this.cam.position.x - tag.position.x, this.cam.position.z - tag.position.z)
@@ -840,11 +898,21 @@ export class City {
     } else if (st.zone && this.courier.active) city.set({ zone: null })
 
     const aspect = this.host.clientWidth / Math.max(1, this.host.clientHeight)
-    if (st.phase === 'intro' || this.intro > 0) {
-      // A slow push up the boulevard until you say start.
-      this.intro = st.phase === 'intro' ? 1 : Math.max(0, this.intro - dt * 0.6)
-      const s = Math.sin(t * 0.06)
-      this.rig.shot = st.phase === 'intro' ? { x: 0, y: 8.5, z: -20, from: new THREE.Vector3(2.4 + s * 3, 3.1 + Math.sin(t * 0.09) * 0.8, 60) } : null
+    if (st.phase === 'intro') this.intro = 1
+    if (this.intro > 0) {
+      // A long lens looking down on the expressway until you say start. Then a cut, as in a film:
+      // the picture dips, and comes back up on you at street level.
+      if (st.phase !== 'intro') this.intro = Math.max(0, this.intro - dt / 0.95)
+      const up = this.intro > 0.7
+      if (up) {
+        const s = Math.sin(t * 0.05)
+        this.rig.shot = { x: -94 + s * 1.5, y: 17, z: 9, fov: 29, from: new THREE.Vector3(-33.2 - s * 2, 20 + Math.sin(t * 0.08) * 0.5, -91.2) }
+      } else if (this.rig.shot) {
+        this.rig.shot = null
+        this.rig.snap()
+      }
+      const dip = up ? (this.intro - 0.7) / 0.3 : 1 - this.intro / 0.7
+      this.renderer.toneMappingExposure = EXPOSURE * THREE.MathUtils.smoothstep(dip, 0, 1)
     }
     this.rig.update(dt, this.player, aspect)
     if (this.inset !== this.insetWant) {
@@ -868,21 +936,30 @@ export class City {
     this.key.target.position.set(kx, 0, kz)
     this.key.position.set(kx - 46, 78, kz + 40)
     this.poolSpots.sort((a, b) => a.p.distanceToSquared(p) / a.w - b.p.distanceToSquared(p) / b.w)
-    this.pool.forEach((l, i) => {
-      if (i === 0 && this.car) {
-        // The headlights: one real light, thrown ahead of the bonnet.
-        const c = this.car
-        l.position.set(c.pos.x + Math.sin(c.yaw) * 6.5, c.pos.y + 1.5, c.pos.z + Math.cos(c.yaw) * 6.5)
-        l.color.set('#dfe8ff')
-        l.intensity = damp(l.intensity, 26, 5, dt)
-        return
+    // A light never slides from one lamp to the next, or it would pass through you on the way:
+    // it goes out where it was and comes up where it is needed.
+    const wanted = this.poolSpots.slice(0, this.pool.length)
+    for (const e of this.pool) {
+      if (e.at && wanted.includes(e.at)) e.l.intensity = damp(e.l.intensity, e.at.w * 1.7, 4, dt)
+      else if (e.at && e.l.intensity > 0.05) e.l.intensity = damp(e.l.intensity, 0, 9, dt)
+      else {
+        const next = wanted.find((w) => this.pool.every((o) => o.at !== w))
+        if (!next) continue
+        e.at = next
+        e.l.position.copy(next.p)
+        e.l.color.copy(next.c)
+        e.l.intensity = 0
       }
-      const s = this.poolSpots[i]
-      if (!s) return
-      l.position.lerp(s.p, Math.min(1, dt * 5))
-      l.color.lerp(s.c, Math.min(1, dt * 5))
-      l.intensity += (s.w * 2.1 - l.intensity) * Math.min(1, dt * 4)
-    })
+    }
+    // Headlights leave from the bumper and point away, so none of it lands on the car itself.
+    const c = this.car
+    if (c) {
+      const sx = Math.sin(c.yaw)
+      const sz = Math.cos(c.yaw)
+      this.beam.position.set(c.pos.x + sx * 2.45, c.pos.y + 0.72, c.pos.z + sz * 2.45)
+      this.beam.target.position.set(c.pos.x + sx * 15, c.pos.y - 0.3, c.pos.z + sz * 15)
+    }
+    this.beam.intensity = damp(this.beam.intensity, c ? 150 : 0, 6, dt)
   }
 
   /** Everything that moves because something else did. */
@@ -930,11 +1007,18 @@ export class City {
   }
 
   step(dt: number) {
+    if (this.stale) this.fit()
     this.tick(dt)
     this.renderer.info.reset()
     // Transforms are settled once a frame here, not again in every pass.
     this.scene.updateMatrixWorld()
-    this.ground.reflect(this.renderer, this.scene, this.cam)
+    // Each keeps the view it was drawn from, so a frame-old one still lands in the right place.
+    const turn = this.turn++
+    const both = !this.half || turn < 2
+    const shadow = this.renderer.shadowMap
+    shadow.autoUpdate = shadow.needsUpdate = false
+    if (both || turn % 2) this.ground.reflect(this.renderer, this.scene, this.cam)
+    shadow.needsUpdate = both || turn % 2 === 0
     this.composer.render(dt)
     if (this.frame.size) this.emit()
   }
@@ -957,36 +1041,42 @@ export class City {
     this.frame.forEach((fn) => fn(f))
   }
 
-  /** Trade resolution for smoothness, then give it back if there is room. */
+  /** Hold the frame rate by walking down LADDER, and back up when there is room again. */
   private govern(ms: number) {
+    // A gap that long is a hidden tab, not a slow frame. One hitch should not count for much either.
     if (ms > 250) return
-    this.ms += (ms - this.ms) * 0.06
-    if (++this.frames < 90) return
-    if (this.ms > 24) this.slow++
-    else this.slow = 0
-    if (this.ms < 13) this.fast++
-    else this.fast = 0
-    if (this.slow > 50) {
-      this.slow = 0
-      if (this.tried && this.ms > this.tried.ms * 0.94) {
-        // Fewer pixels made no difference, so pixels are not the problem. Put them back.
-        this.dprScale = this.tried.scale
+    this.ms += (Math.min(ms, 80) - this.ms) * Math.min(0.2, ms / 700)
+    this.calm += ms
+    this.wait -= ms
+    if (this.wait > 0) return
+    if (this.before) {
+      // Fewer pixels made no difference, so pixels are not the problem. Put them back.
+      if (this.pixelsHelp && this.ms > this.before * 0.96 && this.rungs[this.rung].scale < this.rungs[this.rung - 1].scale) {
         this.pixelsHelp = false
-        this.resize()
+        this.climb(this.rung)
       }
-      this.tried = null
-      if (this.pixelsHelp && this.dprScale > 0.55) {
-        this.tried = { ms: this.ms, scale: this.dprScale }
-        this.dprScale = Math.max(0.55, this.dprScale - 0.12)
-        this.resize()
-      } else if (!this.trimmed) {
-        // The reflection draws the city a second time. It is the first thing to go.
-        this.trimmed = true
-        this.ground.setQuality(0)
-      } else if (this.ao?.enabled) this.ao.enabled = false
-    } else if (this.fast > 400 && this.dprScale < 1) {
-      this.dprScale = Math.min(1, this.dprScale + 0.1)
-      this.fast = 0
+      this.before = 0
+    }
+    const next = this.rungs[this.rung + 1]
+    if (next && this.ms > next.limit) {
+      // Straight back down after trying to go up: leave it alone for longer next time.
+      if (this.calm < 6000 && this.patience < 4e5) this.patience *= 3
+      this.before = this.ms
+      this.climb(this.rung + 1)
+    } else if (this.rung > 0 && this.ms < 17.5 && this.calm > this.patience) this.climb(this.rung - 1)
+  }
+
+  private climb(to: number) {
+    this.rung = to
+    this.calm = 0
+    this.wait = 1100
+    const r = this.rungs[to]
+    this.half = r.half
+    if (this.ao) this.ao.enabled = r.ao
+    this.ground.setQuality(r.mirror ? this.s.mirror : 0)
+    const scale = this.pixelsHelp ? r.scale : 1
+    if (scale !== this.dprScale) {
+      this.dprScale = scale
       this.resize()
     }
   }
