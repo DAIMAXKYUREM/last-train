@@ -10,6 +10,10 @@ export const U = {
   uRain: { value: 0 },
   uWet: { value: 0 },
   uFrame: { value: 0 },
+  /** For what is drawn over the finished picture: how far away the city is at each pixel, the size of the screen, and 0 to 1 for a fade to black. */
+  uDepth: { value: null as THREE.Texture | null },
+  uOut: { value: new THREE.Vector2(1, 1) },
+  uLit: { value: 1 },
 }
 
 /** Metres covered by the baked light map, centred on the origin. */

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { BlendFunction, Effect, Pass } from 'postprocessing'
+import { U } from './shared'
 
 /**
  * The last step: smooth edges, at the full resolution of the screen.
@@ -182,7 +183,7 @@ export class Crisp extends Pass {
   }
 
   setDepthTexture(t: THREE.Texture) {
-    this.gather.uniforms.tDepth.value = t
+    this.gather.uniforms.tDepth.value = U.uDepth.value = t
   }
 
   /** The size the city is drawn at. */
@@ -194,6 +195,7 @@ export class Crisp extends Pass {
   setOutput(w: number, h: number) {
     if (this.out.x === w && this.out.y === h) return
     this.out.set(w, h)
+    U.uOut.value.copy(this.out)
     this.a.setSize(w, h)
     this.b.setSize(w, h)
     this.keep = false

@@ -50,6 +50,7 @@ function frame(ctx: Ctx, fn: (b: Batch, group: THREE.Group, zone: (lx: number, l
     zones,
     lights: extra?.lights ?? [],
     noMirror: [...(extra?.noMirror ?? []), ...icons],
+    over: extra?.over,
     update(t, dt, near) {
       for (const i of icons) {
         i.rotation.y = rot + Math.sin(t * 0.7) * 0.35
@@ -122,7 +123,8 @@ export function reactor(ctx: Ctx): Built {
 
     return {
       lights: [L(ctx, 0, 0, 7, place.accent, 26), ...[0, 1, 2, 3, 4, 5].map((i) => L(ctx, Math.cos((i / 6) * TAU) * 9, Math.sin((i / 6) * TAU) * 9, 2.4, place.accent, 5))],
-      noMirror: [beam, names],
+      noMirror: [beam],
+      over: [names],
       update(t, dt) {
         core.scale.setScalar(1 + Math.sin(t * 1.7) * 0.018)
         for (const r of rings) {

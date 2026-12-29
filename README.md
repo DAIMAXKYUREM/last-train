@@ -78,7 +78,8 @@ enough: load it with `cityFile()` and everybody gets the new version. Restart
 
 **Anything that moves by itself has to say so.** `crisp.ts` builds each picture
 partly from the ones before it. Pass a moving object to `movers()` or it will
-come out blocky. After a camera jump, call `crisp.cut()`.
+come out blocky. After a camera jump, call `crisp.cut()`. Moving text goes in
+`over` instead, which draws it on the finished picture at full resolution.
 
 **A reflection gets a plainer city.** Put a costly object on layer `SEEN` and a
 simple stand-in on `MIRRORED` (`shared.ts`), as the cars do.

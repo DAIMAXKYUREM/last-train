@@ -98,7 +98,8 @@ export function carousel(rows: Row[], o: { radius: number; low: number; high: nu
     new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { map: { value: map }, uTime: U.uTime, uR: { value: o.radius } },
+      depthTest: false,
+      uniforms: { map: { value: map }, uTime: U.uTime, uR: { value: o.radius }, uDepth: U.uDepth, uOut: U.uOut, uLit: U.uLit },
       vertexShader: /* glsl */ `
         attribute vec3 aAt; uniform float uTime, uR; varying vec2 vUv; varying vec3 vW; varying float vOn;
         void main() {
@@ -119,12 +120,14 @@ export function carousel(rows: Row[], o: { radius: number; low: number; high: nu
           if (vOn < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform sampler2D map; varying vec2 vUv; varying vec3 vW; varying float vOn;
+        uniform sampler2D map, uDepth; uniform vec2 uOut; uniform float uLit; varying vec2 vUv; varying vec3 vW; varying float vOn;
         ${FOG_GLSL}
         void main() {
+          if (texture2D(uDepth, gl_FragCoord.xy / uOut).r < gl_FragCoord.z) discard;
           vec4 t = texture2D(map, vUv);
           vec4 fog = cityFog(vW, cameraPosition);
-          gl_FragColor = vec4(mix(t.rgb * 1.05, fog.rgb, fog.a * 0.6), t.a * vOn);
+          gl_FragColor = vec4(mix(t.rgb, fog.rgb, fog.a * 0.6) * uLit, t.a * vOn);
+          #include <colorspace_fragment>
         }`,
     }),
   )

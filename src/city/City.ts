@@ -183,6 +183,8 @@ export class City {
   private maglev!: ReturnType<typeof buildMaglev>
   private trails!: Trails
   private key!: THREE.DirectionalLight
+  /** Drawn on top of the finished picture. See `Built.over`. */
+  private over = new THREE.Scene()
   private pool: { l: THREE.PointLight; at: { p: THREE.Vector3; c: THREE.Color; w: number } | null }[] = []
   /** Headlights of whichever car you are in. */
   private beam = new THREE.SpotLight('#e4ecff', 0, 42, 0.52, 0.85, 1.25)
@@ -386,6 +388,8 @@ export class City {
       scene.add(b.group)
       this.zones.push(...b.zones)
       if (b.noMirror) this.ground.hideInMirror.push(...b.noMirror)
+      b.group.updateMatrixWorld(true)
+      b.over?.forEach((o) => this.over.attach(o))
       if (b.scatter) this.scatter.push(...b.scatter)
     }
     // One mesh per surface for the whole city; glass stays apart so it can be sorted.
@@ -611,6 +615,8 @@ export class City {
       await this.drained()
     }
     cam.layers.mask = seen
+    renderer.setRenderTarget(null)
+    renderer.compile(this.over, cam)
     rt.dispose()
   }
 
@@ -1322,6 +1328,9 @@ export class City {
     }
     this.composer.render(dt)
     this.crisp.rest(this.cam)
+    U.uLit.value = this.renderer.toneMappingExposure / EXPOSURE
+    this.renderer.setRenderTarget(null)
+    this.renderer.render(this.over, this.cam)
     if (this.frame.size) this.emit()
   }
 
@@ -1396,6 +1405,8 @@ export class City {
       this.dust?.dispose()
       this.physics?.dispose()
     }
+    // Same bin for both.
+    this.scene.add(this.over)
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh
       m.geometry?.dispose?.()

@@ -34,6 +34,8 @@ export type Built = {
   update?: (t: number, dt: number, near: number) => void
   /** Heavy or additive parts left out of the street reflection. */
   noMirror?: THREE.Object3D[]
+  /** Moving text. Drawn over the finished picture at full resolution, and hides itself behind things. */
+  over?: THREE.Object3D[]
   /** Repeated things that are culled and detailed copy by copy. */
   scatter?: Scatter[]
 }
