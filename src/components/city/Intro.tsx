@@ -5,7 +5,7 @@ import { OWNER } from '@/lib/resume'
 import { Button } from './ui'
 
 /** First paint, server-rendered: who this is, and a door that opens when the city is ready. */
-export function Intro({ onEnter }: { onEnter: () => void }) {
+export function Intro({ onEnter, onTour }: { onEnter: () => void; onTour: () => void }) {
   const phase = useCity((s) => s.phase)
   const progress = useCity((s) => s.progress)
   const step = useCity((s) => s.step)
@@ -18,12 +18,17 @@ export function Intro({ onEnter }: { onEnter: () => void }) {
         <h1 className="text-[52px] font-semibold leading-[0.95] [font-stretch:80%] md:text-[104px]">{OWNER.name}</h1>
         <p className="mt-4 text-[17px] text-[#c3cad6] md:text-[19px]">{OWNER.role}</p>
         <p className="mt-4 max-w-[34ch] text-[22px] font-medium leading-snug md:text-[27px]">{OWNER.tagline}</p>
-        <p className="mt-3 max-w-[52ch] text-[16.5px] leading-relaxed text-[#c3cad6]">The last train ends here. Walk the city or drive it: each building holds a piece of the work, with four games along the way.</p>
+        <p className="mt-3 max-w-[52ch] text-[16.5px] leading-relaxed text-[#c3cad6]">The last train ends here. Walk the city, drive it or fly over it: each building holds a piece of the work, with four games along the way.</p>
         <div className="mt-7 flex min-h-12 flex-wrap items-center gap-x-6 gap-y-3">
           {ready ? (
-            <Button kind="go" className="sign-on min-h-12 px-6 text-[17px]" onClick={onEnter} autoFocus>
-              Step off the train
-            </Button>
+            <span className="flex flex-wrap gap-3">
+              <Button kind="go" className="sign-on min-h-12 px-6 text-[17px]" onClick={onEnter} autoFocus>
+                Step off the train
+              </Button>
+              <Button className="sign-on min-h-12 px-5 text-[17px]" onClick={onTour}>
+                Fly the 90-second tour
+              </Button>
+            </span>
           ) : (
             <div className="w-64" role="progressbar" aria-label="Loading the city" aria-valuenow={Math.round(progress * 100)}>
               <div className="h-1.5 overflow-hidden rounded-full bg-white/15">

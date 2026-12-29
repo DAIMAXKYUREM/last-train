@@ -18,7 +18,7 @@ export type Zone = {
   r: number
   /** What the prompt says. */
   label: string
-  kind: 'place' | 'game' | 'link' | 'car'
+  kind: 'place' | 'game' | 'link' | 'car' | 'vend'
   /** Place id for 'place', game id for 'game', url for 'link', car number for 'car'. */
   target: string
   /** Paper or project to scroll to. */

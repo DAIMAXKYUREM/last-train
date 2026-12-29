@@ -3,6 +3,7 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { BOUND } from '../places'
 import { unpack } from './batch'
+import { CEILING, fence, nearestOpen, skyFloor } from './flight'
 import type { Collider, Zone } from './kit'
 import { patchPBR } from './pbr'
 import { damp, glow, U, wrapAngle } from './shared'
@@ -287,7 +288,10 @@ export class Fleet {
   }
 }
 
-export type Drive = { x: number; y: number; brake: boolean }
+/** Across, along, radius. */
+const BODY = [[0, 1.45, 1], [0, 0.2, 1], [0, -1.05, 1], [0.7, 1.95, 0.4], [-0.7, 1.95, 0.4], [0.7, -1.5, 0.4], [-0.7, -1.5, 0.4]]
+
+export type Drive = { x: number; y: number; brake: boolean; /** In the air: up is 1, down is -1. */ climb?: number }
 
 export class Car {
   private home: { x: number; z: number; yaw: number }
@@ -310,6 +314,17 @@ export class Car {
   private angle = 0
   private wet = 0
   private tail: THREE.MeshPhysicalMaterial | null = null
+  /** On the road, rising to flying height, flying, or coming down to a clear bit of road. */
+  mode: 'road' | 'up' | 'air' | 'down' = 'road'
+  /** 0 with the wheels on the road, 1 with them folded flat for flying. */
+  lift = 0
+  private climb = 0
+  private spin = 0
+  private t = 0
+  private pad: { x: number; z: number } | null = null
+  private tries = 0
+  /** Set when a takeoff was called off because something stood in the way. */
+  balked = false
   /** Hardest knock this frame, for the camera and the sound, and where it landed. */
   bump = 0
   readonly hit = new THREE.Vector3()
@@ -346,14 +361,176 @@ export class Car {
   park() {
     this.pos.set(this.home.x, 0, this.home.z)
     this.yaw = this.home.yaw
-    this.vel.set(0, 0, 0)
-    this.speed = 0
+    this.settle()
     this.sync()
   }
 
-  /** Where the driver steps out: whichever side is clear, the left by preference. */
+  private settle() {
+    this.mode = 'road'
+    this.vel.set(0, 0, 0)
+    this.speed = this.slip = this.lift = this.climb = this.spin = this.roll = this.pitch = 0
+  }
+
+  /** Up, sliding across first to the nearest gap between the lamps and lanterns. Says whether there is one. */
+  takeOff() {
+    if (this.mode !== 'road') return true
+    // Where it will have stopped by, not where it is now.
+    this.pad = nearestOpen(this.pos.x + this.vel.x / 5, this.pos.z + this.vel.z / 5, this.colliders, this.collider, 13)
+    if (!this.pad) return false
+    this.mode = 'up'
+    this.tries = 0
+    return true
+  }
+
+  /** Straight up from the nearest place that has room. */
+  launch() {
+    const p = nearestOpen(this.pos.x, this.pos.z, this.colliders, this.collider)
+    this.pos.set(p.x, 0, p.z)
+    this.sync()
+    this.pad = p
+    this.mode = 'up'
+    this.tries = 0
+  }
+
+  /** Down to the nearest piece of ground with room for a car. */
+  land() {
+    if (this.mode !== 'up' && this.mode !== 'air') return
+    this.pad = nearestOpen(this.pos.x + this.vel.x * 0.5, this.pos.z + this.vel.z * 0.5, this.colliders, this.collider)
+    this.mode = 'down'
+  }
+
+  /** On the ground at once, for when you leave by some other way than landing. */
+  drop() {
+    if (this.mode === 'road') return
+    const p = nearestOpen(this.pos.x, this.pos.z, this.colliders, this.collider)
+    this.pos.set(p.x, 0, p.z)
+    this.settle()
+    this.sync()
+  }
+
+  /** The tour's hands on the wheel. */
+  guide(dt: number, p: THREE.Vector3, yaw: number, v: number) {
+    const turn = wrapAngle(yaw - this.yaw) * (1 - Math.exp(-5 * dt))
+    this.yaw = wrapAngle(this.yaw + turn)
+    this.spin = damp(this.spin, turn / Math.max(dt, 1e-3), 4, dt)
+    this.climb = THREE.MathUtils.clamp((p.y - this.pos.y) / Math.max(dt, 1e-3), -12, 12)
+    this.pos.copy(p)
+    this.mode = 'air'
+    this.vel.set(Math.sin(this.yaw) * v, 0, Math.cos(this.yaw) * v)
+    this.attitude(dt, 0)
+  }
+
+  private fly(dt: number, input: Drive | null) {
+    const v = this.vel
+    const p = this.pos
+    let turn = 0
+    let rise = 0
+    let wx = 0
+    let wz = 0
+    let hold = 1.5
+    let low = -1e3
+    if (this.mode === 'air') {
+      const y = input?.y ?? 0
+      const go = y > 0 ? y * 27 : y * 9
+      wx = Math.sin(this.yaw) * go
+      wz = Math.cos(this.yaw) * go
+      turn = -(input?.x ?? 0) * 1.45
+      rise = (input?.climb ?? 0) * 10
+      if (p.y > CEILING) rise = Math.min(rise, 0)
+      low = skyFloor(p.x, p.z)
+    } else if (this.mode === 'up') {
+      hold = 5
+      rise = 9
+      const dx = (this.pad?.x ?? p.x) - p.x
+      const dz = (this.pad?.z ?? p.z) - p.z
+      const d = Math.hypot(dx, dz)
+      if (d > 0.35 && p.y < 2) {
+        // Just off the ground, sideways, until the sky above is clear.
+        const go = Math.min(6.5, 0.6 + d * 2)
+        wx = (dx / d) * go
+        wz = (dz / d) * go
+        rise = (this.floor(p.x, p.z) + 0.75 - p.y) * 4
+        this.tries += dt
+        // Something is in the way. Set it back down where it is.
+        if (this.tries > 5) {
+          this.balked = true
+          this.settle()
+          this.sync()
+          return
+        }
+      }
+      if (p.y >= skyFloor(p.x, p.z) - 0.2) this.mode = 'air'
+    } else if (this.pad) {
+      const dx = this.pad.x - p.x
+      const dz = this.pad.z - p.z
+      const d = Math.hypot(dx, dz)
+      hold = 4
+      if (d > 0.5) {
+        const go = Math.min(18, d * 1.5)
+        wx = (dx / d) * go
+        wz = (dz / d) * go
+        if (d > 5) turn = THREE.MathUtils.clamp(wrapAngle(Math.atan2(dx, dz) - this.yaw) * 2, -1.6, 1.6)
+        // Not below the rooftops until it is over the spot.
+        if (d > 1.2) low = skyFloor(p.x, p.z)
+        else rise = -2
+      } else {
+        p.x = damp(p.x, this.pad.x, 5, dt)
+        p.z = damp(p.z, this.pad.z, 5, dt)
+        rise = -Math.min(10, Math.max(1.3, (p.y - this.floor(p.x, p.z)) * 1.1))
+      }
+    }
+    const before = v.x * Math.sin(this.yaw) + v.z * Math.cos(this.yaw)
+    this.spin = damp(this.spin, turn, 4.5, dt)
+    this.yaw = wrapAngle(this.yaw + this.spin * dt)
+    v.x = damp(v.x, wx, hold, dt)
+    v.z = damp(v.z, wz, hold, dt)
+    p.x += v.x * dt
+    p.z += v.z * dt
+    if (this.mode === 'up' && p.y < 7) this.collide()
+    fence(p, v)
+    if (low > 0) {
+      // Look a moment ahead, so it starts to climb before it has to.
+      const ahead = Math.max(low, skyFloor(p.x + v.x * 0.45, p.z + v.z * 0.45))
+      if (p.y < ahead) rise = Math.max(rise, (ahead - p.y) * 5)
+    }
+    this.climb = damp(this.climb, rise, 6, dt)
+    p.y += this.climb * dt
+    if (low > 0) {
+      // The skirt leaves room to spare; this is the edge of it.
+      const hard = skyFloor(p.x, p.z) - 1.3
+      if (p.y < hard) {
+        p.y = hard
+        this.climb = Math.max(0, this.climb)
+      }
+    }
+    if (this.mode === 'down' && p.y <= this.floor(p.x, p.z) + 0.02) {
+      this.bump = 1.6
+      this.hit.copy(p)
+      this.settle()
+      this.sync()
+      return
+    }
+    this.attitude(dt, (v.x * Math.sin(this.yaw) + v.z * Math.cos(this.yaw) - before) / Math.max(dt, 1e-3))
+  }
+
+  /** Lean into the turn, nose down to go, and fold or unfold the wheels. */
+  private attitude(dt: number, g: number) {
+    this.t += dt
+    this.speed = this.vel.x * Math.sin(this.yaw) + this.vel.z * Math.cos(this.yaw)
+    this.slip = 0
+    this.roll = damp(this.roll, THREE.MathUtils.clamp(-this.spin * (0.12 + Math.abs(this.speed) * 0.012), -0.6, 0.6), 4, dt)
+    this.pitch = damp(this.pitch, THREE.MathUtils.clamp(g * 0.011 - this.climb * 0.022, -0.3, 0.3), 3.5, dt)
+    this.lift = damp(this.lift, this.mode === 'down' && this.pos.y < 5 ? 0 : 1, 4.5, dt)
+    this.steer = damp(this.steer, 0, 6, dt)
+    if (this.tail) this.tail.emissiveIntensity = damp(this.tail.emissiveIntensity, 1.6, 6, dt)
+    this.sync(dt)
+  }
+
+  /** Where the driver steps out: the left if it is clear, then the right, then either end. Never inside a wall, or beyond one. */
   door(): { x: number; z: number } {
-    const side = (s: number) => ({ x: this.pos.x + Math.cos(this.yaw) * 1.75 * s, z: this.pos.z - Math.sin(this.yaw) * 1.75 * s })
+    const c = Math.cos(this.yaw)
+    const s = Math.sin(this.yaw)
+    const at = (lx: number, lz: number) => ({ x: this.pos.x + c * lx + s * lz, z: this.pos.z - s * lx + c * lz })
     const blocked = (p: { x: number; z: number }) => {
       if (Math.hypot(p.x, p.z) > BOUND - 1) return true
       return this.colliders.some((c) => {
@@ -366,12 +543,13 @@ export class Car {
         return Math.abs(dx * cs - dz * sn) < c.hw + 0.4 && Math.abs(dx * sn + dz * cs) < c.hd + 0.4
       })
     }
-    const left = side(1)
-    return blocked(left) ? side(-1) : left
+    const tries = [[1.75, 0], [-1.75, 0], [1.75, -1.4], [-1.75, -1.4], [1.75, 1.6], [-1.75, 1.6], [0, -2.7], [0, 3.2]].map(([x, z]) => at(x, z))
+    return tries.find((p) => !blocked(p)) ?? tries[6]
   }
 
   update(dt: number, input: Drive | null, spray: Spray) {
     this.bump = 0
+    if (this.mode !== 'road') return this.fly(dt, input)
     const moving = Math.abs(this.speed) > 0.02 || Math.abs(this.slip) > 0.02
     if (!input && !moving) {
       if (this.tail) this.tail.emissiveIntensity = damp(this.tail.emissiveIntensity, 0.25, 4, dt)
@@ -449,14 +627,13 @@ export class Car {
     }
   }
 
-  /** Three discs down the length of the car against everything solid. */
+  /** The car as a set of discs, three down the middle and one in each corner, against everything solid. */
   private collide() {
     const s = Math.sin(this.yaw)
     const c = Math.cos(this.yaw)
-    for (const lz of [1.45, 0.2, -1.05]) {
-      const x = this.pos.x + s * lz
-      const z = this.pos.z + c * lz
-      const R = 1
+    for (const [lx, lz, R] of BODY) {
+      const x = this.pos.x + c * lx + s * lz
+      const z = this.pos.z - s * lx + c * lz
       const d0 = Math.hypot(x, z)
       if (d0 > BOUND - R) this.push(-x / d0, -z / d0, d0 - (BOUND - R), lz)
       for (const k of this.colliders) {
@@ -469,12 +646,12 @@ export class Car {
         } else {
           const cs = Math.cos(k.rot)
           const sn = Math.sin(k.rot)
-          const lx = dx * cs - dz * sn
+          const lu = dx * cs - dz * sn
           const lw = dx * sn + dz * cs
           // Nearest point on the box, so corners push outwards rather than snagging.
-          const qx = THREE.MathUtils.clamp(lx, -k.hw, k.hw)
+          const qx = THREE.MathUtils.clamp(lu, -k.hw, k.hw)
           const qz = THREE.MathUtils.clamp(lw, -k.hd, k.hd)
-          let nx = lx - qx
+          let nx = lu - qx
           let nz = lw - qz
           let depth: number
           const d = Math.hypot(nx, nz)
@@ -484,9 +661,9 @@ export class Car {
             nz /= d
             depth = R - d
           } else {
-            const ox = k.hw - Math.abs(lx)
+            const ox = k.hw - Math.abs(lu)
             const oz = k.hd - Math.abs(lw)
-            nx = ox < oz ? Math.sign(lx) || 1 : 0
+            nx = ox < oz ? Math.sign(lu) || 1 : 0
             nz = ox < oz ? 0 : Math.sign(lw) || 1
             depth = Math.min(ox, oz) + R
           }
@@ -518,17 +695,22 @@ export class Car {
   private sync(dt = 0) {
     const s = Math.sin(this.yaw)
     const c = Math.cos(this.yaw)
-    const front = this.floor(this.pos.x + s * 1.5, this.pos.z + c * 1.5)
-    const back = this.floor(this.pos.x - s * 1.3, this.pos.z - c * 1.3)
-    const y = (front + back) / 2
-    const tilt = -Math.atan2(front - back, BASE)
-    this.pos.y = dt ? damp(this.pos.y, y, 13, dt) : y
-    this.tilt = dt ? damp(this.tilt, tilt, 13, dt) : tilt
+    if (this.mode === 'road') {
+      const front = this.floor(this.pos.x + s * 1.5, this.pos.z + c * 1.5)
+      const back = this.floor(this.pos.x - s * 1.3, this.pos.z - c * 1.3)
+      const y = (front + back) / 2
+      const tilt = -Math.atan2(front - back, BASE)
+      this.pos.y = dt ? damp(this.pos.y, y, 13, dt) : y
+      this.tilt = dt ? damp(this.tilt, tilt, 13, dt) : tilt
+    } else this.tilt = damp(this.tilt, 0, 6, dt)
     this.group.position.copy(this.pos)
+    if (this.mode === 'air') this.group.position.y += Math.sin(this.t * 1.9) * 0.07
     this.group.rotation.set(this.tilt, this.yaw, 0, 'YXZ')
     this.body.rotation.set(this.pitch, 0, this.roll)
     for (const h of this.hubs) {
-      h.turn.rotation.y = h.front ? this.steer : 0
+      const side = Math.sign(h.at.x)
+      h.turn.position.set(h.at.x + side * 0.06 * this.lift, h.at.y - 0.12 * this.lift, h.at.z)
+      h.turn.rotation.set(0, h.front ? this.steer : 0, side * -1.45 * this.lift)
       h.spin.rotation.x = this.angle
     }
     this.collider.x = this.pos.x + s * 0.24

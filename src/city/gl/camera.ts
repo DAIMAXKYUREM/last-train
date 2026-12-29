@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Collider } from './kit'
 import type { Player } from './player'
+import { skyFloor } from './flight'
 import { damp, wrapAngle } from './shared'
 
 const mix = THREE.MathUtils.lerp
@@ -21,6 +22,11 @@ export class Rig {
   /** Set while driving: further back, lower, and quicker to fall in behind. */
   vehicle = false
   private far = 0
+  /** Off the ground: further back again, and never below the rooftops. */
+  flying = false
+  private high = 0
+  /** Photo mode. The camera is yours: it does not drift back behind you, and it can go further out. */
+  free = false
   private jolt = 0
 
   constructor(
@@ -35,7 +41,7 @@ export class Rig {
   }
 
   zoom(d: number) {
-    this.want = THREE.MathUtils.clamp(this.want * (1 + d), 2.2, 11)
+    this.want = THREE.MathUtils.clamp(this.want * (1 + d), this.free ? 1.4 : 2.2, this.free ? 26 : 11)
   }
 
   /** A knock, in metres a second. */
@@ -51,13 +57,14 @@ export class Rig {
     this.idle += dt
     const riding = p.speed > 5 || this.vehicle
     this.far = this.fresh ? Number(this.vehicle) : damp(this.far, this.vehicle ? 1 : 0, 3.5, dt)
+    this.high = this.fresh ? Number(this.flying) : damp(this.high, this.flying ? 1 : 0, 1.8, dt)
     this.jolt = damp(this.jolt, 0, 7, dt)
     // Fall in behind the walker once the mouse has been still for a moment.
-    if (p.speed > 0.6 && this.idle > (riding ? 0.45 : 1.3)) {
+    if (!this.free && p.speed > 0.6 && this.idle > (riding ? 0.45 : 1.3)) {
       const d = wrapAngle(p.yaw + Math.PI - this.yaw)
       const side = 1 - Math.pow(Math.abs(d) / Math.PI, 6)
       this.yaw = wrapAngle(this.yaw + d * side * (1 - Math.exp(-(this.vehicle ? 3.4 : riding ? 2.3 : 0.95) * dt)))
-      if (riding) this.pitch = damp(this.pitch, this.vehicle ? 0.15 : 0.2, 1.4, dt)
+      if (riding) this.pitch = damp(this.pitch, this.vehicle ? 0.15 + this.high * 0.13 : 0.2, 1.4, dt)
     }
     const portrait = aspect < 0.9
     const target = new THREE.Vector3(p.pos.x, p.pos.y + mix(1.36 + (riding ? 0.25 : 0), 1.15, this.far), p.pos.z)
@@ -65,13 +72,14 @@ export class Rig {
     this.look.x = damp(this.look.x, target.x, 14, dt)
     this.look.z = damp(this.look.z, target.z, 14, dt)
     this.look.y = damp(this.look.y, target.y, 7, dt)
-    const want = this.want + Math.min(1, p.speed / 13) * 2.1 + (portrait ? 1.1 : 0) + this.far * 1.9
+    const want = this.want + Math.min(1, p.speed / 13) * 2.1 + (portrait ? 1.1 : 0) + this.far * 1.9 + this.high * 2.2
     const cp = Math.cos(this.pitch)
     const dir = new THREE.Vector3(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp)
     const clear = this.sweep(this.look, dir, want)
     this.dist = this.fresh ? clear : clear < this.dist ? damp(this.dist, clear, 22, dt) : damp(this.dist, clear, 3.2, dt)
     const pos = this.look.clone().addScaledVector(dir, this.dist)
     pos.y = Math.max(pos.y, 0.28)
+    if (this.high > 0.01 && this.flying) pos.y = Math.max(pos.y, mix(0, skyFloor(pos.x, pos.z) - 1.2, this.high))
     // Slight shoulder offset, so the walker does not stand on what you look at.
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw))
     const off = portrait ? 0 : 0.42 * (1 - this.far)

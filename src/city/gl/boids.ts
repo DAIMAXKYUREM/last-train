@@ -149,6 +149,8 @@ export class Boids {
   private meshes: THREE.InstancedMesh[]
   private matrix: THREE.InstancedBufferAttribute
   private t = 0
+  /** You, and whoever is filming, when you are up here with them: where, how early they turn away, and how close they may come. */
+  readonly wary: { p: THREE.Vector3; r: number; min: number }[] = []
 
   constructor(
     mats: Mats,
@@ -294,6 +296,24 @@ export class Boids {
       let mx = 0
       let my = 0
       let mz = 0
+      for (const { p: o, r, min } of this.wary) {
+        const dx = p[j] - o.x
+        const dy = p[j + 1] - o.y
+        const dz = p[j + 2] - o.z
+        const d = Math.hypot(dx, dy, dz)
+        if (d < r && d > 1e-3) {
+          const f = Math.pow((r - d) / r, 1.3) * 95
+          ax += (dx / d) * f
+          ay += (dy / d + (i % 2 ? 0.5 : -0.35)) * f
+          az += (dz / d) * f
+          // However fast you come at them, you never end up inside one.
+          if (d < min) {
+            p[j] += (dx / d) * (min - d)
+            p[j + 1] += (dy / d) * (min - d)
+            p[j + 2] += (dz / d) * (min - d)
+          }
+        }
+      }
       const ix = this.cell(x)
       const iz = this.cell(z)
       for (let qz = Math.max(0, iz - 1); qz <= Math.min(W - 1, iz + 1); qz++)

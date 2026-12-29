@@ -24,6 +24,17 @@ export type CityState = {
   board: boolean
   /** Behind the wheel. */
   driving: boolean
+  /** The car is off the ground. */
+  flying: boolean
+  /** On autopilot, and which stop it is at. */
+  tour: number | null
+  /** The world stands still while you frame it. */
+  photo: boolean
+  /** How many results the vending machines have given out, and the one on show. */
+  facts: number
+  fact: number | null
+  /** A line of advice, up for a few seconds. */
+  note: string | null
   visited: string[]
   race: Race
   quality: 'high' | 'medium' | 'low'
@@ -42,6 +53,12 @@ const initial: CityState = {
   map: false,
   board: false,
   driving: false,
+  flying: false,
+  tour: null,
+  photo: false,
+  facts: 0,
+  fact: null,
+  note: null,
   visited: [],
   race: IDLE_RACE,
   quality: 'high',

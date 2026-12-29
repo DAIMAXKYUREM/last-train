@@ -10,6 +10,8 @@ export function Touch({ engine }: { engine: City | null }) {
   const id = useRef(-1)
   const board = useCity((s) => s.board)
   const driving = useCity((s) => s.driving)
+  const flying = useCity((s) => s.flying)
+  const hold = (d: number) => ({ onPointerDown: () => engine?.setClimb(d), onPointerUp: () => engine?.setClimb(0), onPointerCancel: () => engine?.setClimb(0), onPointerLeave: () => engine?.setClimb(0) })
   const move = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerId !== id.current) return
     const r = e.currentTarget.getBoundingClientRect()
@@ -51,7 +53,21 @@ export function Touch({ engine }: { engine: City | null }) {
         <button type="button" className={pad} onPointerDown={() => engine?.pulse()}>
           Shock
         </button>
-        {driving ? (
+        {driving && (
+          <button type="button" className={pad} onClick={() => engine?.toggleFly()}>
+            {flying ? 'Land' : 'Fly'}
+          </button>
+        )}
+        {flying ? (
+          <>
+            <button type="button" className={pad} {...hold(1)}>
+              Up
+            </button>
+            <button type="button" className={pad} {...hold(-1)}>
+              Down
+            </button>
+          </>
+        ) : driving ? (
           <button type="button" className={pad} onPointerDown={() => engine?.setHandbrake(true)} onPointerUp={() => engine?.setHandbrake(false)} onPointerCancel={() => engine?.setHandbrake(false)} onPointerLeave={() => engine?.setHandbrake(false)}>
             Brake
           </button>

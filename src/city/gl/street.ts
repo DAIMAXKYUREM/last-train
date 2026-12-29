@@ -3,7 +3,8 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { BOUND, PLACES, RING, ROAD_HALF } from '../places'
 import { Batch, sweep, unpack } from './batch'
 import { canvasTex, screenMat, textCanvas } from './holo'
-import type { Built, Collider } from './kit'
+import { hang } from './flight'
+import type { Built, Collider, Zone } from './kit'
 import type { FixedLight } from './lightmap'
 import { lanterns, type Neon } from './neon'
 import { patchPBR, type Mats } from './pbr'
@@ -101,6 +102,7 @@ export function buildStreet(mats: Mats, models: { tree: GLTF | null; fern: GLTF 
   }
   put(new Scatter(lampXf, [{ from: 0, parts: parts(lampG) }]))
   put(lanterns(mats, extras, spans, detail > 0.5 ? 1.45 : 2.4))
+  hang(spans)
 
   /* Planters: hexagonal, lit under the lip, real trees and ferns inside. */
   const potB = new Batch()
@@ -117,14 +119,17 @@ export function buildStreet(mats: Mats, models: { tree: GLTF | null; fern: GLTF 
     const x = Math.cos(a) * rad
     const z = Math.sin(a) * rad
     if (!free(x, z, 2.4) || pots.some((p) => Math.hypot(p.x - x, p.z - z) < 8.2)) continue
-    pots.push({ x, z, s: 0.95 + r() * 0.35, rot: r() * 6 })
-    colliders.push({ t: 'circle', x, z, r: 1.85, h: 1 })
+    const s = 0.95 + r() * 0.35
+    pots.push({ x, z, s, rot: r() * 6 })
+    // As wide as the planter really is, and too tall to clear even on the board: there is a tree in it.
+    colliders.push({ t: 'circle', x, z, r: 1.7 * s, h: 1.5 })
     lights.push({ x, z, h: 1.8, color: new THREE.Color('#ffc78e'), power: 3.6 })
   }
   put(new Scatter(pots.map((p) => xf(p.x, 0, p.z, p.rot, p.s)), [{ from: 0, parts: parts(potG) }]))
 
   /* Vending machines, in pairs, facing the avenues. They stay clear of anything parked or stacked there. */
   const shells = ['#c4202a', '#e9edf3', '#1b4f9c', '#e9edf3']
+  const zones: Zone[] = []
   let machines = 0
   spokes.forEach((p, si) => {
     const len = Math.hypot(p.x, p.z)
@@ -140,6 +145,7 @@ export function buildStreet(mats: Mats, models: { tree: GLTF | null; fern: GLTF 
         const rot = Math.atan2(uz * side, -ux * side)
         for (const k of [-0.56, 0.56]) neon.vending(extras, x + Math.cos(rot) * k, z - Math.sin(rot) * k, rot, shells[(machines + (k > 0 ? 1 : 0)) % 4])
         colliders.push({ t: 'box', x, z, hw: 1.12, hd: 0.42, rot, h: 2 })
+        zones.push({ id: `vend-${machines}`, x: x + Math.sin(rot) * 1.1, z: z + Math.cos(rot) * 1.1, r: 1.9, label: 'Vending machine', kind: 'vend', target: '' })
         machines++
         return
       }
@@ -295,5 +301,5 @@ export function buildStreet(mats: Mats, models: { tree: GLTF | null; fern: GLTF 
   adB.torus('neon', BOUND + 0.18, 0.03, [0, 0.3, 0], { seg: 300, tube: 5, color: glow('#ff3f9a', 3) })
   group.add(adB.build(mats, { cast: false }), extras.build(mats))
 
-  return { group, colliders, zones: [], lights, noMirror, scatter }
+  return { group, colliders, zones, lights, noMirror, scatter }
 }

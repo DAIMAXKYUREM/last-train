@@ -37,6 +37,25 @@ export function Directory({ engine, sound, onSound, onClose, onMusic, onAsk }: {
           <Markers engine={engine} scale={0.7} />
         </svg>
         <div>
+          <div className="mb-4 grid grid-cols-2 gap-2.5">
+            <Button
+              kind="go"
+              onClick={() => {
+                onClose()
+                engine?.startTour()
+              }}
+            >
+              Fly the tour
+            </Button>
+            <Button
+              onClick={() => {
+                onClose()
+                engine?.setPhoto(true)
+              }}
+            >
+              Photo mode
+            </Button>
+          </div>
           <ul className="divide-y divide-white/10 border-y border-white/10">
             {PLACES.map((p) => (
               <li key={p.id} className="flex items-center gap-3 py-2">

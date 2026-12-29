@@ -585,7 +585,8 @@ export function campus(ctx: Ctx): Built {
       const curve = new THREE.CatmullRomCurve3(pts)
       b.add(k % 2 ? 'metal' : 'ceramic', sweep(curve, 0.55, 0.95, 200, false, V(Math.sin(twist), 0, Math.cos(twist)).negate()))
       b.add('neon', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => p.clone().multiply(V(0.955, 0.972, 1)))), 200, 0.03, 6), { color: glow(place.accent, 3.6) })
-      for (const e of [pts[0], pts[28]]) solid({ t: 'circle', x: e.x, z: e.z, r: 0.75, h: 6 })
+      // The feet lean inwards, so the solid part starts a little inside where they land.
+      for (const s of [-1, 1]) solid({ t: 'box', x: s * (w - 0.2) * Math.cos(twist), z: s * (w - 0.2) * Math.sin(twist) - 1.5, hw: 0.62, hd: 0.52, rot: -twist, h: 6 })
     }
     for (let i = 0; i < 17; i++) {
       const a = Math.PI + ((i - 8) / 17) * 3.3
@@ -595,7 +596,7 @@ export function campus(ctx: Ctx): Built {
       const m = new THREE.Matrix4().makeRotationY(a).setPosition(x, 0, z)
       b.add('hull', new THREE.BoxGeometry(0.34, h, 1.3), { matrix: m.clone().multiply(new THREE.Matrix4().makeTranslation(0, h / 2, 0)) })
       b.add('neon', new THREE.BoxGeometry(0.03, h - 0.7, 0.03), { matrix: m.clone().multiply(new THREE.Matrix4().makeTranslation(0, h / 2, -0.67)), color: glow('#ffe2b8', 2.6) })
-      solid({ t: 'circle', x, z, r: 0.8, h })
+      solid({ t: 'box', x, z, hw: 0.2, hd: 0.68, rot: a, h })
     }
     // Honours: gold for prizes, a lit obelisk for each office held.
     HONOURS.forEach((h, i) => {
@@ -812,7 +813,7 @@ export function terminus(ctx: Ctx): Built {
       const c = new THREE.CatmullRomCurve3(pts)
       b.add(i % 2 ? 'metal' : 'ceramic', sweep(c, 0.26, 0.6, 90, false, V(1, 0, 0)))
       if (i % 2) b.add('neon', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => V(p.x, p.y * 0.955, p.z * 0.955))), 90, 0.028, 6), { color: glow(place.accent, 3.6) })
-      if (Math.abs(i - 7) > 1) solid({ t: 'circle', x, z: 5.2, r: 0.42, h: 6 })
+      solid({ t: 'circle', x, z: 5.2, r: 0.42, h: 6 })
       solid({ t: 'circle', x, z: -9, r: 1.1, h: 6 })
     }
     b.box('concrete', [32, 0.18, 15], [0, 0.09, -2], { r: 0.06 })

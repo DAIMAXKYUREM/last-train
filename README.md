@@ -1,8 +1,12 @@
 # Shreyas Changder: a portfolio you can walk around
 
 You step off the last train into a wet, blue-hour city of the future. Each
-building holds one part of the résumé. Walk, take the hoverboard, or drive; four
-small games come from the research.
+building holds one part of the résumé. Walk, take the hoverboard, drive, or fly;
+four small games come from the research.
+
+Short of time? **Fly the 90-second tour** from the opening screen (or press `T`):
+the car takes you past every building with a caption at each. `R` takes off and
+lands, `P` is photo mode, and the vending machines give out results.
 
 | Route | What it is |
 |---|---|
@@ -41,6 +45,8 @@ through `City.frame` so nothing re-renders 60 times a second.
 | `dust.ts` | Particles integrated on the GPU: wind, gravity, wakes, shockwaves, the reactor's pull |
 | `physics.ts` | Rigid bodies (Rapier): crates, cones, orbs |
 | `car.ts`, `player.ts` | Driving and walking, both with real momentum |
+| `flight.ts` | How low a car may fly over each building, and where it can take off or land |
+| `tour.ts` | The guided flight: its route, its pace and its camera |
 | `scatter.ts` | Instancing with culling and level of detail per copy |
 | `still.ts` | Merges everything that never moves into one mesh per surface |
 
@@ -50,12 +56,16 @@ with `Batch`, and put anything repeated through `Scatter`.
 
 **Never change how many lights are in the scene.** Every material is compiled
 for an exact count, so hiding an object that carries a light rebuilds them all.
+Dim it instead. This once added ten seconds to a first visit.
+
+**Anything solid needs a collider as well as a shape.** What you see and what
+stops you are separate lists: return a `colliders` entry with whatever you build.
+If it is tall, give it a cylinder in `MASS` in `flight.ts` too.
 
 **In shaders, `pow()` needs a base that cannot go below zero.** On some chips a
 hair under zero is not a number, and bloom spreads one such pixel over the whole
 screen as a black frame. Resizing also wipes the canvas, so it only happens at
 the start of a frame that will redraw it.
-Dim it instead. This once added ten seconds to a first visit.
 
 Quality picks itself (high, medium, low) and adjusts as it runs. It can be
 changed in the map.

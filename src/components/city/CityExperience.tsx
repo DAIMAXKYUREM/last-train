@@ -14,6 +14,7 @@ import { GuideChat } from './GuideChat'
 import { Hud } from './Hud'
 import { Intro } from './Intro'
 import { Touch } from './Joystick'
+import { Photo } from './Photo'
 import { PlacePanel } from './PlacePanel'
 import { PlainPage } from './PlainPage'
 
@@ -40,6 +41,8 @@ function Walk({ phone }: { phone: boolean | null }) {
   const panel = useCity((s) => s.panel)
   const game = useCity((s) => s.game)
   const map = useCity((s) => s.map)
+  const photo = useCity((s) => s.photo)
+  const touring = useCity((s) => s.tour !== null)
   const radio = useRadio()
   const chat = useAgentChat(OPENER)
   const [sound, setSound] = useState(false)
@@ -87,8 +90,9 @@ function Walk({ phone }: { phone: boolean | null }) {
   const talking = chat.open
   useEffect(() => {
     engine?.setTalking(talking)
-    engine?.setInset((panel || talking) && window.innerWidth >= 768 ? (panel ? 500 : 420) : 0)
-  }, [engine, panel, talking])
+    const wide = window.innerWidth >= 768
+    engine?.setInset(!wide ? 0 : panel ? 500 : talking ? 420 : touring ? -Math.min(460, window.innerWidth * 0.32) : 0)
+  }, [engine, panel, talking, touring])
 
   const setChat = chat.setOpen
   const ask = useCallback(() => {
@@ -106,8 +110,10 @@ function Walk({ phone }: { phone: boolean | null }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName)) return
       const s = city.get()
-      if (s.game) return
+      if (s.game || s.photo) return
       if (e.key === 'm' || e.key === 'M') city.set({ map: !s.map, panel: null })
+      if ((e.key === 't' || e.key === 'T') && !s.map && !s.panel && s.race.state === 'idle') engine?.startTour()
+      if ((e.key === 'p' || e.key === 'P') && !s.map && !s.panel) engine?.setPhoto(true)
       if ((e.key === 'q' || e.key === 'Q') && !s.map) {
         // Otherwise the letter lands in the box it just focused.
         e.preventDefault()
@@ -116,7 +122,7 @@ function Walk({ phone }: { phone: boolean | null }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [phase, ask])
+  }, [phase, ask, engine])
 
   const quit = () => city.set({ game: null })
   return (
@@ -124,8 +130,9 @@ function Walk({ phone }: { phone: boolean | null }) {
       <div ref={host} className="fixed inset-0 bg-[#0b0e15]" />
       {phase === 'play' && (
         <>
-          <Hud engine={engine} sound={sound} onSound={() => setSound(!sound)} onAsk={ask} onMusic={music} quiet={Boolean(panel || game || map || talking)} />
-          {!panel && !game && !map && !talking && <Touch engine={engine} />}
+          <Hud engine={engine} sound={sound} onSound={() => setSound(!sound)} onAsk={ask} onMusic={music} quiet={Boolean(panel || game || map || talking || photo)} />
+          {!panel && !game && !map && !talking && !photo && !touring && <Touch engine={engine} />}
+          <Photo engine={engine} />
           {panel && <PlacePanel key={panel.place + panel.focus} place={panel.place} focus={panel.focus} onClose={() => city.set({ panel: null })} />}
           {map && <Directory engine={engine} sound={sound} onSound={() => setSound(!sound)} onClose={() => city.set({ map: false })} onMusic={music} onAsk={ask} />}
           {talking && !game && <GuideChat chat={chat} />}
@@ -135,7 +142,13 @@ function Walk({ phone }: { phone: boolean | null }) {
           <RadioPanel radio={radio} title="Music" />
         </>
       )}
-      <Intro onEnter={() => engine?.begin()} />
+      <Intro
+        onEnter={() => engine?.begin()}
+        onTour={() => {
+          engine?.begin()
+          engine?.startTour()
+        }}
+      />
     </>
   )
 }

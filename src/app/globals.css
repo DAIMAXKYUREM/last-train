@@ -113,6 +113,8 @@ canvas {
 .sheet-in { --from-y: 28px; animation: sheet-in 340ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
 @media (min-width: 768px) { .sheet-in-side { --from-x: 36px; --from-y: 0; } }
 .place-name { animation: place-name 3.4s ease both; }
+@keyframes photo-flash { from { opacity: 0.85; } to { opacity: 0; } }
+.photo-flash { animation: photo-flash 420ms ease-out both; }
 
 @keyframes game-timer {
   from { transform: scaleX(1); }

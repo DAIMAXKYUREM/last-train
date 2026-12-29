@@ -18,12 +18,14 @@ import {
 import { N8AOPostPass } from 'n8ao'
 import { BOUND, PLACES, SPAWN, placeById } from './places'
 import { city } from './store'
+import { FACTS } from './facts'
 import { Rig } from './gl/camera'
 import { Boids } from './gl/boids'
 import { Car, Fleet, readCar, Spray } from './gl/car'
 import { Companion } from './gl/companion'
 import { Courier } from './gl/courier'
 import { Dust, Sparks } from './gl/dust'
+import { makeLift } from './gl/flight'
 import { installFog } from './gl/fog'
 import { makeGround, type Ground } from './gl/ground'
 import { loadSignFont } from './gl/holo'
@@ -41,6 +43,7 @@ import { settle } from './gl/still'
 import { beacons, buildExpressway, Trails } from './gl/expressway'
 import { dressTowers, Neon } from './gl/neon'
 import { buildStreet } from './gl/street'
+import { STOPS, Tour } from './gl/tour'
 import { makeTowers } from './gl/towers'
 import { buildMaglev, buildTraffic } from './gl/traffic'
 
@@ -81,6 +84,7 @@ const LOT: [number, number, number, string?][] = [[6.2, 41.2, -0.28], [-29, -14.
 
 const BASE = '/city/'
 const EXIT: Zone = { id: 'car-exit', x: 0, z: 0, r: 0, label: 'Get out', kind: 'car', target: '' }
+const LAND: Zone = { ...EXIT, id: 'car-land', label: 'Land' }
 const QUALITY = 'city-quality'
 
 /** What this machine can carry: your own choice first, then the GPU's name. */
@@ -98,7 +102,7 @@ export function pickTier(phone: boolean): Tier {
   return 'high'
 }
 
-export type Frame = { x: number; z: number; yaw: number; camYaw: number; speed: number; clock: number; cars: [number, number][]; hit: number; pulse: boolean; target: [number, number] | null }
+export type Frame = { x: number; z: number; yaw: number; camYaw: number; speed: number; clock: number; cars: [number, number][]; /** Height of the car, and whether it is flying. */ alt: number; air: boolean; hit: number; pulse: boolean; target: [number, number] | null }
 
 export class City {
   private renderer: THREE.WebGLRenderer
@@ -117,6 +121,14 @@ export class City {
   private courier!: Courier
   private cars: Car[] = []
   private car: Car | null = null
+  private tour: Tour | null = null
+  /** The tour is over and the car is coming down; it ends on how to get in touch. */
+  private finale = false
+  private told = false
+  private lift: ReturnType<typeof makeLift> | null = null
+  private rise = 0
+  /** Counts down from 1 after a cut, while the picture comes back up. */
+  private dark = 0
   private spray!: Spray
   private sparks!: Sparks
   private dust: Dust | null = null
@@ -393,7 +405,7 @@ export class City {
     // Only lamps overhead. One down among the leaves of a planter would scorch whatever it is standing in; the light map has those.
     for (const { b } of this.parts) for (const l of b.lights) if (l.h > 3.5) this.poolSpots.push({ p: new THREE.Vector3(l.x, Math.min(l.h, 5.6), l.z), c: l.color, w: l.power })
 
-    const colliders = this.parts.flatMap(({ b }) => b.colliders)
+    const colliders = [...this.parts.flatMap(({ b }) => b.colliders), ...this.maglev.colliders]
     const pads: Pad[] = []
     const pad = (id: string, lx: number, lz: number, rest: Omit<Pad, 'x' | 'z'>) => {
       const p = placeById(id)!
@@ -422,6 +434,9 @@ export class City {
       fleet.commit(null)
       this.mark('cars')
       this.ground.hideInMirror.push(...fleet.noMirror)
+      this.lift = makeLift(kit.wheels.map((w) => w.at))
+      scene.add(this.lift)
+      this.ground.hideInMirror.push(this.lift)
     }
     if (rapier) {
       this.physics = new Physics(rapier, fixed, pads, this.cars.map((c) => ({ x: c.pos.x, z: c.pos.z, yaw: c.yaw })), this.mats, s.detail)
@@ -436,6 +451,7 @@ export class City {
     this.rig = new Rig(this.cam, colliders)
     this.rig.yaw = 0
     this.courier.onStart = () => {
+      this.endTour()
       this.leaveCar()
       // Whatever has been left lying on the course goes back where it lives.
       this.physics?.tidy()
@@ -649,21 +665,33 @@ export class City {
       if (typing() || e.ctrlKey || e.metaKey || e.altKey) return
       const k = e.key.toLowerCase()
       const st = city.get()
-      if (st.phase !== 'play' || st.panel || st.game || st.map) return
+      if (st.phase !== 'play' || st.panel || st.game || st.map || st.photo) return
       if (/^(arrow|[wasd ]$)/.test(k)) e.preventDefault()
       this.keys.add(k)
       if (k === ' ' && !e.repeat && !st.driving) this.jump = true
       if (k === 'shift' && !e.repeat && !st.driving) city.set({ board: !st.board })
       if (k === 'e' && !e.repeat) this.interact()
       if (k === 'f' && !e.repeat) this.pulse()
+      if (k === 'r' && !e.repeat) this.toggleFly()
     })
     on(window, 'keyup', (e) => this.keys.delete(e.key.toLowerCase()))
     on(window, 'blur', () => this.keys.clear())
     let id = -1
     let lx = 0
     let ly = 0
+    // A second finger pinches.
+    let two = -1
+    let tx = 0
+    let ty = 0
     on(el, 'pointerdown', (e) => {
-      if (id !== -1) return
+      if (id !== -1) {
+        if (two === -1 && e.pointerType === 'touch') {
+          two = e.pointerId
+          tx = e.clientX
+          ty = e.clientY
+        }
+        return
+      }
       id = e.pointerId
       lx = e.clientX
       ly = e.clientY
@@ -671,6 +699,13 @@ export class City {
       ;(document.activeElement as HTMLElement | null)?.blur?.()
     })
     on(el, 'pointermove', (e) => {
+      if (two !== -1 && (e.pointerId === two || e.pointerId === id)) {
+        const was = Math.hypot(tx - lx, ty - ly)
+        if (e.pointerId === two) [tx, ty] = [e.clientX, e.clientY]
+        else [lx, ly] = [e.clientX, e.clientY]
+        this.rig.zoom((was - Math.hypot(tx - lx, ty - ly)) * 0.005)
+        return
+      }
       if (e.pointerId !== id) return
       const k = e.pointerType === 'touch' ? 1.7 : 1
       this.rig.drag((e.clientX - lx) * k, (e.clientY - ly) * k)
@@ -678,7 +713,9 @@ export class City {
       ly = e.clientY
     })
     const up = (e: PointerEvent) => {
-      if (e.pointerId === id) id = -1
+      // Lifting either finger ends the pinch, and does not leave the other one dragging.
+      if (e.pointerId === two || (two !== -1 && e.pointerId === id)) id = two = -1
+      else if (e.pointerId === id) id = -1
     }
     on(el, 'pointerup', up)
     on(el, 'pointercancel', up)
@@ -702,6 +739,81 @@ export class City {
     this.handbrake = on
   }
 
+  /** Up is 1, down is -1. */
+  setClimb(d: number) {
+    this.rise = d
+  }
+
+  /** Take off, or come down. */
+  toggleFly() {
+    const c = this.car
+    if (!c || this.tour) return
+    if (c.mode === 'road') {
+      if (!c.takeOff()) city.set({ note: 'No room to take off here. Drive out into the open.' })
+    } else if (c.mode === 'air') c.land()
+  }
+
+  /** The guided flight. The white car, from where it is parked, whatever you were doing before. */
+  startTour() {
+    const c = this.cars[0]
+    if (!c || this.tour) return
+    this.courier.stop()
+    this.leaveCar()
+    c.park()
+    this.enterCar(c.id)
+    city.set({ note: null })
+    if (!c.takeOff()) c.launch()
+    this.keys.clear()
+    this.stick.x = this.stick.y = this.intro = 0
+    this.rig.shot = null
+    this.rig.yaw = c.yaw + Math.PI
+    this.rig.pitch = 0.12
+    this.rig.snap()
+    this.dark = 1
+    city.set({ tour: 0, map: false, panel: null, game: null, fact: null })
+  }
+
+  skipStop() {
+    this.tour?.skip()
+  }
+
+  /** Autopilot off. The car stays in the air, and it is yours. */
+  endTour() {
+    if (city.get().tour === null) return
+    this.tour = null
+    this.rig.shot = null
+    if (this.car) this.rig.yaw = this.car.yaw + Math.PI
+    city.set({ tour: null })
+  }
+
+  setPhoto(on: boolean) {
+    if (on && (this.courier.active || city.get().phase !== 'play')) return
+    this.keys.clear()
+    this.rig.free = on
+    // The tour holds the camera; let go of it, and it is picked up again afterwards.
+    if (on) this.rig.shot = null
+    else this.rig.zoom(0)
+    city.set({ photo: on, zone: null })
+  }
+
+  /** What is on screen, drawn again as sharp as this machine reasonably can. */
+  async picture() {
+    const { renderer, host } = this
+    const w = host.clientWidth
+    const h = host.clientHeight
+    if (this.tier !== 'low') {
+      renderer.setPixelRatio(Math.max(renderer.getPixelRatio(), Math.min(2, 2560 / Math.max(w, h))))
+      this.composer.setSize(w, h)
+    }
+    // Twice: the reflection and the shadows take turns on some machines.
+    for (let i = 0; i < 2; i++) this.step(0)
+    const blob = await new Promise<Blob | null>((done) => {
+      renderer.domElement.toBlob(done, 'image/jpeg', 0.93)
+      this.stale = true
+    })
+    return blob
+  }
+
   pressJump() {
     this.jump = true
   }
@@ -712,8 +824,16 @@ export class City {
   }
 
   private open(z: Zone) {
+    if (z.kind === 'vend') {
+      const n = city.get().facts
+      city.set({ fact: n % FACTS.length, facts: n + 1, note: null })
+      this.sparks.burst(z.x, 1, z.z, 26, 2.2)
+      this.rig.shake(2)
+      return
+    }
     if (z.kind === 'car') {
-      if (this.car) this.leaveCar()
+      if (this.car && this.car.mode !== 'road') this.car.land()
+      else if (this.car) this.leaveCar()
       else this.enterCar(Number(z.target))
       return
     }
@@ -769,18 +889,24 @@ export class City {
     c.collider.h = -1
     this.rig.vehicle = true
     city.set({ driving: true, board: false, zone: EXIT })
+    if (!this.told) {
+      this.told = true
+      city.set({ note: matchMedia('(pointer: coarse)').matches ? 'This car flies. Tap Fly to take off.' : 'This car flies. Press R to take off.' })
+    }
   }
 
   /** Step out beside the car, wherever it was left. */
   leaveCar() {
     const c = this.car
     if (!c) return
+    this.finale = false
+    c.drop()
     this.car = null
     c.collider.h = 1.3
     const d = c.door()
     this.player.place(d.x, d.z, c.yaw)
-    this.rig.vehicle = false
-    city.set({ driving: false, zone: null })
+    this.rig.vehicle = this.rig.flying = false
+    city.set({ driving: false, flying: false, zone: null })
   }
 
   /** The nearest car, for the interface's shortcut. */
@@ -805,6 +931,7 @@ export class City {
   goTo(id: string) {
     const p = placeById(id)
     if (!p) return
+    this.endTour()
     this.leaveCar()
     const z = this.zones.find((q) => q.target === id || q.id === id) ?? null
     const a = toWorld(p, 0, p.court + 3.5)
@@ -839,7 +966,10 @@ export class City {
 
   /* ---- The frame ---- */
 
-  private tick(dt: number, force = false) {
+  private tick(real: number, force = false) {
+    // In photo mode time stops for everything but the camera.
+    const photo = !force && city.get().photo
+    const dt = photo ? 0 : real
     U.uTime.value += dt
     const t = U.uTime.value
     const p = this.player.pos
@@ -859,14 +989,22 @@ export class City {
       tag.rotation.y = Math.atan2(this.cam.position.x - tag.position.x, this.cam.position.z - tag.position.z)
     }
 
+    if (photo) {
+      this.rig.update(real, this.player, this.host.clientWidth / Math.max(1, this.host.clientHeight))
+      this.cull()
+      return
+    }
+
     const busy = st.phase !== 'play' || !!st.panel || !!st.game || st.map || st.race.state === 'count'
     const k = this.keys
     const ax = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0)
     const ay = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0)
     const input = busy ? { x: 0, y: 0 } : { x: ax || this.stick.x, y: ay || this.stick.y }
+    if (st.tour !== null) this.guide(dt, busy, Math.hypot(input.x, input.y) > 0.3)
+    const climb = busy ? 0 : (k.has(' ') ? 1 : 0) - (k.has('shift') ? 1 : 0) || this.rise
     for (const c of this.cars) {
       const mine = c === this.car
-      c.update(dt, mine ? { ...input, brake: !busy && (k.has(' ') || this.handbrake) } : null, this.spray)
+      if (!mine || !this.tour) c.update(dt, mine ? { ...input, brake: !busy && (k.has(' ') || this.handbrake), climb } : null, this.spray)
       if (mine && c.bump > 1.5) {
         this.rig.shake(c.bump)
         this.sparks.burst(c.hit.x, c.hit.y, c.hit.z, Math.min(60, Math.round(c.bump * 6)), 1.5 + c.bump * 0.32, c.vel.x, c.vel.z)
@@ -882,7 +1020,18 @@ export class City {
     this.drone.group.visible = !this.car
 
     if (this.car) {
-      const still = Math.abs(this.car.speed) < 4 && !busy ? EXIT : null
+      const { mode } = this.car
+      const still = Math.abs(this.car.speed) < 4 && !busy && !this.tour ? (mode === 'road' ? EXIT : mode === 'air' ? LAND : null) : null
+      this.rig.flying = mode === 'air'
+      if (this.car.balked) {
+        this.car.balked = false
+        city.set({ note: 'Something is in the way. Drive out into the open and try again.' })
+      }
+      if (st.flying !== (mode !== 'road')) city.set({ flying: mode !== 'road' })
+      if (this.finale && mode === 'road') {
+        this.finale = false
+        if (!busy) city.set({ panel: { place: 'uplink' } })
+      }
       if (st.zone !== still) city.set({ zone: still })
     } else if (!busy && !this.courier.active) {
       let best: Zone | null = null
@@ -913,6 +1062,9 @@ export class City {
       }
       const dip = up ? (this.intro - 0.7) / 0.3 : 1 - this.intro / 0.7
       this.renderer.toneMappingExposure = EXPOSURE * THREE.MathUtils.smoothstep(dip, 0, 1)
+    } else if (this.dark > 0) {
+      this.dark = Math.max(0, this.dark - dt / 0.9)
+      this.renderer.toneMappingExposure = EXPOSURE * THREE.MathUtils.smoothstep(1 - this.dark, 0, 1)
     }
     this.rig.update(dt, this.player, aspect)
     if (this.inset !== this.insetWant) {
@@ -923,11 +1075,7 @@ export class City {
       else this.cam.clearViewOffset()
     }
 
-    this.view.set(this.cam)
-    for (const s of this.scatter) s.update(this.view)
-    this.fleet?.commit(this.view)
-    this.physics?.cull(this.view)
-    this.boids.cull(this.view)
+    this.cull()
 
     // Shadows and the few real lights follow the walker.
     const snap = 2
@@ -962,6 +1110,49 @@ export class City {
     this.beam.intensity = damp(this.beam.intensity, c ? 150 : 0, 6, dt)
   }
 
+  private cull() {
+    this.view.set(this.cam)
+    for (const s of this.scatter) s.update(this.view)
+    this.fleet?.commit(this.view)
+    this.physics?.cull(this.view)
+    this.boids.cull(this.view)
+    if (this.lift) {
+      const on = this.car?.lift ?? 0
+      this.lift.visible = on > 0.01
+      if (this.lift.visible) {
+        this.lift.matrix.copy(this.car!.body.matrixWorld)
+        this.lift.matrixWorldNeedsUpdate = true
+        this.lift.material.opacity = on * (0.85 + 0.15 * Math.sin(U.uTime.value * 31))
+      }
+    }
+  }
+
+  /** Fly the tour, once the car is up. A hand on the controls takes it back. */
+  private guide(dt: number, paused: boolean, hands: boolean) {
+    const c = this.car
+    if (!c || hands) return this.endTour()
+    if (!this.tour) {
+      if (c.mode !== 'air') return
+      this.tour = new Tour(c.pos.x, c.pos.y, c.pos.z)
+    }
+    const t = this.tour
+    if (t.update(dt, c, paused, this.host.clientWidth < this.host.clientHeight) && t.i) {
+      this.rig.snap()
+      this.dark = 1
+    }
+    this.rig.shot = t.shot
+    if (t.done) {
+      this.endTour()
+      this.finale = true
+      c.land()
+      return
+    }
+    if (city.get().tour !== t.i) {
+      city.set({ tour: t.i })
+    }
+    city.visit(STOPS[t.i])
+  }
+
   /** Everything that moves because something else did. */
   private simulate(dt: number, board: boolean) {
     const p = this.player
@@ -977,6 +1168,12 @@ export class City {
     }
     if (this.dust) this.dust.update(this.renderer, dt, p.pos, this.car ? this.car.vel : p.vel, this.car ? 2.6 : board ? 1.5 : 0.95)
 
+    this.boids.wary.length = 0
+    if (this.car && this.car.mode !== 'road') {
+      const a = this.car.pos.clone().setY(this.car.pos.y + 0.6)
+      const eye = this.cam.position
+      this.boids.wary.push({ p: a, r: 15, min: 4 }, { p: a.clone().lerp(eye, 0.55), r: 10, min: 4 }, { p: eye.clone(), r: 13, min: 5 })
+    }
     this.boids.update(dt)
 
     // Wet streets answer back: a few drops a step, a crown of them on landing.
@@ -1017,8 +1214,10 @@ export class City {
     const both = !this.half || turn < 2
     const shadow = this.renderer.shadowMap
     shadow.autoUpdate = shadow.needsUpdate = false
-    if (both || turn % 2) this.ground.reflect(this.renderer, this.scene, this.cam)
-    shadow.needsUpdate = both || turn % 2 === 0
+    // From the air both are small and far below, and the whole city is in view, so they can wait longer.
+    const beat = this.rig.flying ? 4 : 2
+    if (both || turn % beat === 1) this.ground.reflect(this.renderer, this.scene, this.cam)
+    shadow.needsUpdate = both || turn % beat === 0
     this.composer.render(dt)
     if (this.frame.size) this.emit()
   }
@@ -1032,6 +1231,8 @@ export class City {
       speed: this.player.speed,
       clock: this.courier.clock,
       cars: this.cars.map((c) => [c.pos.x, c.pos.z]),
+      alt: this.player.pos.y,
+      air: Boolean(this.car && this.car.mode !== 'road'),
       hit: this.hit,
       pulse: this.pulsed,
       target: this.courier.active ? this.courier.target() : null,

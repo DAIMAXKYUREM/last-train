@@ -87,7 +87,7 @@ export class Sound {
     if (f.pulse) this.thump(12)
     const on = mode === 'car' ? 0.035 + v * 0.0016 : mode === 'board' ? Math.min(0.03, v * 0.004) : 0
     this.hum.gain.setTargetAtTime(on, t, 0.12)
-    const base = mode === 'car' ? 46 + v * 11 : 120 + v * 14
+    const base = mode === 'car' ? (f.air ? 104 + v * 6 : 46 + v * 11) : 120 + v * 14
     this.osc[0].frequency.setTargetAtTime(base, t, 0.06)
     this.osc[1].frequency.setTargetAtTime(base * 2.01, t, 0.06)
     if (mode === 'walk') {

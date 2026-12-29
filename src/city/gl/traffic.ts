@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { Batch, sweep } from './batch'
 import { pier, TEAL } from './expressway'
 import { canvasTex } from './holo'
+import type { Collider } from './kit'
 import type { FixedLight } from './lightmap'
 import { patchPBR, type Mats } from './pbr'
 import { glow, rng } from './shared'
@@ -86,10 +87,14 @@ export function buildMaglev(mats: Mats) {
   for (const s of [-1, 1]) b.add('neon', new THREE.TubeGeometry(rail(s * 0.78, -0.12), 700, 0.035, 5, true), { color: glow('#ffb35c', 3.4) })
   const n = Math.round(len / 15)
   const piers: FixedLight[] = []
+  const colliders: Collider[] = []
   for (let i = 0; i < n; i++) {
     const p = track.getPointAt(i / n)
     if (p.z > 60 && Math.abs(p.x) < 24) continue
-    pier(b, new THREE.Matrix4().makeRotationY(-Math.atan2(p.z, p.x)).setPosition(p.x, 0, p.z), p.y - 0.3, 0.52, 1.35, 0.95)
+    const rot = -Math.atan2(p.z, p.x)
+    pier(b, new THREE.Matrix4().makeRotationY(rot).setPosition(p.x, 0, p.z), p.y - 0.3, 0.52, 1.35, 0.95)
+    // The column, and the floodlights bolted down either side of it.
+    colliders.push({ t: 'box', x: p.x, z: p.z, hw: 0.64, hd: 0.54, rot, h: p.y }, { t: 'box', x: p.x, z: p.z, hw: 0.4, hd: 1.4, rot, h: 0.36 })
     piers.push({ x: p.x * 0.97, z: p.z * 0.97, h: 3, color: new THREE.Color(TEAL), power: 7 })
   }
   group.add(b.build(mats, { cast: false }))
@@ -169,6 +174,7 @@ export function buildMaglev(mats: Mats) {
     track,
     /** Floodlights at the foot of each pier. */
     lights: piers,
+    colliders,
     update(dt: number) {
       const head = track.getPointAt(s % 1, p)
       const near = Math.hypot(head.x, head.z - 77)
